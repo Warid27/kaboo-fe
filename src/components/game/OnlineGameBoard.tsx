@@ -48,7 +48,7 @@ export function OnlineGameBoard() {
   }, [currentPlayerIndex, turnPhase]);
 
   useEffect(() => {
-    if (isMyTurn && gamePhase === 'playing' && turnPhase !== 'effect') {
+    if (isMyTurn && (gamePhase === 'playing' || gamePhase === 'kaboo_final') && turnPhase !== 'effect') {
       timerRef.current = setInterval(() => {
         setTurnTimeRemaining(prev => Math.max(0, prev - 1));
       }, 1000);

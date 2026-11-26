@@ -10,7 +10,7 @@ vi.mock('@/services/kabooSocket', () => ({
     connect: vi.fn(),
     disconnect: vi.fn(),
     send: vi.fn(),
-    on: vi.fn(),
+    on: vi.fn(() => () => {}),
     off: vi.fn(),
   },
 }));
@@ -29,6 +29,7 @@ vi.mock('@/services/gameApi', () => ({
     login: vi.fn(),
     logout: vi.fn(),
   },
+    getRoomState: vi.fn(),
 }));
 
 vi.mock('@/components/ui/use-toast', () => ({
@@ -260,6 +261,7 @@ describe('onlineStore actions', () => {
   beforeEach(() => {
     useOnlineStore.setState({ ...INITIAL_ONLINE_STATE, screen: 'home', myPlayerId: '' });
     vi.resetAllMocks();
+    vi.mocked(gameApi.listRooms).mockResolvedValue([]);
   });
 
   it('setMyPlayerId updates myPlayerId', () => {
@@ -288,7 +290,7 @@ describe('onlineStore actions', () => {
 
   it('createGame sets roomCode and screen to lobby on success', async () => {
     vi.mocked(gameApi.getMe).mockResolvedValue({ userId: 'user-1', email: 'a@b.com' });
-    vi.mocked(gameApi.createRoom).mockResolvedValue({ code: 'ABCD', host: 'user-1' });
+    vi.mocked(gameApi.createRoom).mockResolvedValue({ code: 'ABCD', host: 'user-1', players: ['user-1'], ready: [], status: 'lobby', settings: {} });
 
     await useOnlineStore.getState().createGame('Player');
 
@@ -298,7 +300,7 @@ describe('onlineStore actions', () => {
     expect(kabooSocket.on).toHaveBeenCalledWith('state', expect.any(Function));
     expect(kabooSocket.on).toHaveBeenCalledWith('kicked', expect.any(Function));
     expect(kabooSocket.on).toHaveBeenCalledWith('error', expect.any(Function));
-    expect(kabooSocket.connect).toHaveBeenCalledWith('ABCD', 'user-1');
+    expect(kabooSocket.connect).toHaveBeenCalledWith('ABCD');
     expect(state.myPlayerId).toBe('user-1');
     expect(state.roomCode).toBe('ABCD');
     expect(state.screen).toBe('lobby');
@@ -314,13 +316,16 @@ describe('onlineStore actions', () => {
 
   it('joinGame sets roomCode and screen to lobby on success', async () => {
     vi.mocked(gameApi.getMe).mockResolvedValue({ userId: 'user-2', email: 'b@c.com' });
-    vi.mocked(gameApi.joinRoom).mockResolvedValue({ code: 'ROOM', players: {}, status: 'waiting' });
+    vi.mocked(gameApi.listRooms).mockResolvedValue([]);
+    vi.mocked(gameApi.joinRoom).mockResolvedValue({ code: 'ROOM', host: 'user-1', players: ['user-1', 'user-2'], ready: [], status: 'lobby', settings: {} });
+
+    vi.mocked(gameApi.listRooms).mockResolvedValue([]);
 
     await useOnlineStore.getState().joinGame('ROOM', 'Player');
 
     const state = useOnlineStore.getState();
     expect(gameApi.joinRoom).toHaveBeenCalledWith('ROOM');
-    expect(kabooSocket.connect).toHaveBeenCalledWith('ROOM', 'user-2');
+    expect(kabooSocket.connect).toHaveBeenCalledWith('ROOM');
     expect(state.myPlayerId).toBe('user-2');
     expect(state.roomCode).toBe('ROOM');
     expect(state.screen).toBe('lobby');
@@ -329,6 +334,8 @@ describe('onlineStore actions', () => {
   it('joinGame shows error toast when API fails', async () => {
     vi.mocked(gameApi.getMe).mockResolvedValue({ userId: 'user-3', email: 'c@d.com' });
     vi.mocked(gameApi.joinRoom).mockRejectedValue(new Error('Invalid room'));
+
+    vi.mocked(gameApi.listRooms).mockResolvedValue([]);
 
     await useOnlineStore.getState().joinGame('ROOM', 'Player');
 

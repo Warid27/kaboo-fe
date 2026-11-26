@@ -173,7 +173,7 @@ export function GameBoardLayout({
           )}
         </div>
         <div className="flex items-center gap-2">
-          {isPlayerTurn && gamePhase === 'playing' && (
+          {isPlayerTurn && (gamePhase === 'playing' || gamePhase === 'kaboo_final') && (
             <TurnTimer
               timeRemaining={turnTimeRemaining}
               maxTime={parseInt(settings.turnTimer)}

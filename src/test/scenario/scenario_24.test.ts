@@ -58,6 +58,7 @@ describe('Scenario 24: Bot Memory Corruption (Hard Mode)', () => {
         }
       },
       discardPile: [createCard('5', 'diamonds')],
+      autoPlayBots: true,
       drawPile: [createCard('J', 'spades'), createCard('4', 'hearts')], // Jack for blind swap
     });
   });
@@ -90,9 +91,11 @@ describe('Scenario 24: Bot Memory Corruption (Hard Mode)', () => {
     expect(bot.cards[0].id).toBe('bot-card-2');
     expect(bot.cards[1].id).toBe('bot-card-1');
 
-    // 4. End player's turn and let bot play
-    store.endTurn();
-    vi.runAllTimers();
+    // 4. End player's turn. The tap window opened by confirmEffect must be
+    // finalized first — the store driver then schedules the bot turn.
+    // (Advancing past the bot's full turn would cycle back to the human.)
+    vi.advanceTimersByTime(3000); // tap window auto-finalizes -> end_turn
+    store.endTurn(); // advances to the bot and schedules its turn
     
     // Bot's turn starts. It should not "know" it has a 3 anymore.
     const stateBotTurn = useOfflineStore.getState();

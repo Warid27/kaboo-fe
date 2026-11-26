@@ -33,9 +33,10 @@ interface OfflineState extends EngineState {
   effectPreviewCardIds: string[];
   isPaused: boolean;
   autoPlayBots: boolean;
+  botTurnInFlightFor: number | null;
 }
 
-interface OfflineStore extends OfflineState {
+export interface OfflineStore extends OfflineState {
   // Actions
   setPlayerName: (name: string) => void;
   updateSettings: (settings: Partial<GameSettings>) => void;
@@ -66,6 +67,7 @@ interface OfflineStore extends OfflineState {
   skipTapSwap: () => void;
   finalizeTap: () => void;
   simulateBotTurn: () => void;
+  resolveBotEffect: (botIndex: number, botId: string, effectType: EffectType | null, memory: BotMemory, turnNumber: number, difficulty: GameSettings['botDifficulty']) => void;
 }
 
 const INITIAL_OFFLINE_STATE: OfflineState = {
@@ -105,6 +107,7 @@ const INITIAL_OFFLINE_STATE: OfflineState = {
   turnLog: [],
   initialLooksRemaining: 2,
   autoPlayBots: false,
+  botTurnInFlightFor: null,
 };
 
 export const useOfflineStore = create<OfflineStore>()(
@@ -133,7 +136,10 @@ export const useOfflineStore = create<OfflineStore>()(
 
         set({ 
           ...INITIAL_OFFLINE_STATE,
-          ...newState, 
+          ...newState,
+          // Preserve the lobby configuration instead of resetting to defaults.
+          settings,
+          playerName,
           screen: 'game', 
           turnLog: [],
           initialLooksRemaining: 2,
@@ -210,6 +216,16 @@ export const useOfflineStore = create<OfflineStore>()(
           return;
         }
 
+        if (effectType === 'blind_swap' || effectType === 'semi_blind_swap' || effectType === 'full_vision_swap') {
+          const current = selectedCards;
+          if (current.includes(cardId)) {
+            set({ selectedCards: current.filter((id) => id !== cardId) });
+          } else if (current.length < 2) {
+            set({ selectedCards: [...current, cardId] });
+          }
+          return;
+        }
+
         const current = selectedCards;
         if (current.includes(cardId)) {
           set({ selectedCards: current.filter((id) => id !== cardId) });
@@ -232,10 +248,7 @@ export const useOfflineStore = create<OfflineStore>()(
         };
 
         set(newState);
-
-        if (prevState.currentPlayerIndex !== 0 && newState.turnPhase === 'end_turn') {
-          get().endTurn();
-        }
+        get().openTapWindow(prevState.currentPlayerIndex);
 
         if (prevState.effectType === 'blind_swap' && prevState.selectedCards.length >= 2) {
           const [cardId1, cardId2] = prevState.selectedCards;
@@ -265,10 +278,7 @@ export const useOfflineStore = create<OfflineStore>()(
         };
 
         set(newState);
-
-        if (prevState.currentPlayerIndex !== 0 && newState.turnPhase === 'end_turn') {
-          get().endTurn();
-        }
+        get().openTapWindow(prevState.currentPlayerIndex);
       },
 
       peekCard: (cardId) => {
@@ -366,10 +376,7 @@ export const useOfflineStore = create<OfflineStore>()(
             };
 
             set(updated as OfflineState);
-
-            if (state.currentPlayerIndex !== 0) {
-              get().endTurn();
-            }
+            get().openTapWindow(state.currentPlayerIndex);
           }, 2500);
 
           return;
@@ -400,10 +407,7 @@ export const useOfflineStore = create<OfflineStore>()(
             };
 
             set(updated as OfflineState);
-
-            if (state.currentPlayerIndex !== 0) {
-              get().endTurn();
-            }
+            get().openTapWindow(state.currentPlayerIndex);
           }, 2500);
 
           return;
@@ -461,9 +465,13 @@ export const useOfflineStore = create<OfflineStore>()(
           });
         }
         
+        // Auto-finalize covers 'window' (no tapper) and 'swapping' (bot
+        // tapped successfully and nobody swaps for it) — otherwise the
+        // bot's turn stalls in 'swapping' forever (final-round scoring never
+        // arrives). 'selecting' waits for the human's tap decision.
         setTimeout(() => {
           const state = get();
-          if (state.tapState?.phase === 'window') {
+          if (state.tapState?.phase === 'window' || state.tapState?.phase === 'swapping') {
             get().finalizeTap();
           }
         }, 3000);
@@ -616,6 +624,9 @@ export const useOfflineStore = create<OfflineStore>()(
         } else if (currentPlayerIndex === 0) {
           set({ turnPhase: 'end_turn' });
         } else if (!hadSelections && (gamePhase === 'playing' || gamePhase === 'kaboo_final')) {
+          // Bot's tap window with no tapper: bot's turn ends. A human
+          // selection (hadSelections) means the human tapped during the
+          // bot's turn — the bot's turn must NOT advance.
           get().endTurn();
         }
       },
@@ -662,7 +673,7 @@ export const useOfflineStore = create<OfflineStore>()(
       revealAllCards: () => {
         const { settings } = get();
         const newState = GameEngine.revealAllCards(get(), settings);
-        set(newState);
+        set({ ...newState, screen: 'scoring' });
       },
 
       endTurn: () => {
@@ -679,14 +690,23 @@ export const useOfflineStore = create<OfflineStore>()(
       },
 
       simulateBotTurn: () => {
-        const { players, currentPlayerIndex, botMemories, turnNumber, settings, gamePhase } = get();
+        const { players, currentPlayerIndex, botMemories, turnNumber, settings, gamePhase, botTurnInFlightFor } = get();
         if (currentPlayerIndex === 0 || (gamePhase !== 'playing' && gamePhase !== 'kaboo_final')) return;
+        // Single-flight: hook driver and store driver share this guard.
+        // A stale guard (same index, no live turn) must not block the store
+        // driver — the hook's async runBotTurn may have exited early without
+        // clearing. Only treat it as live while a turn is actually underway.
+        if (botTurnInFlightFor === currentPlayerIndex && get().turnPhase !== 'draw') return;
+        set({ botTurnInFlightFor: currentPlayerIndex });
+
+        const clearFlight = () => set({ botTurnInFlightFor: null });
 
         const bot = players[currentPlayerIndex];
         const memory = botMemories[bot.id] || createBotMemory();
         const difficulty = settings.botDifficulty;
 
         if (gamePhase === 'playing' && botShouldCallKaboo(bot, memory, turnNumber, difficulty)) {
+          clearFlight();
           get().callKaboo();
           return;
         }
@@ -694,11 +714,17 @@ export const useOfflineStore = create<OfflineStore>()(
         get().drawCard();
         const stateAfterDraw = get();
         const drawnCard = stateAfterDraw.heldCard;
-        if (!drawnCard) return;
+        if (!drawnCard) {
+          clearFlight();
+          return;
+        }
 
         setTimeout(() => {
           const currentState = get();
-          if (currentState.currentPlayerIndex !== currentPlayerIndex) return;
+          if (currentState.currentPlayerIndex !== currentPlayerIndex) {
+            clearFlight();
+            return;
+          }
 
           const decision = botDecideAction(bot, drawnCard, memory, turnNumber, difficulty);
 
@@ -711,24 +737,44 @@ export const useOfflineStore = create<OfflineStore>()(
             mem = botRememberCard(mem, drawnCard.id, drawnCard, turnNumber);
             updatedMemories[bot.id] = mem;
             set({ botMemories: updatedMemories });
+
+            get().resolveBotEffect(currentPlayerIndex, bot.id, get().effectType, memory, turnNumber, difficulty);
           } else {
             get().discardHeldCard();
-            const stateAfterDiscard = get();
 
-            if (stateAfterDiscard.turnPhase === 'effect' && stateAfterDiscard.effectType) {
-              const opponents = players.filter((_, i) => i !== currentPlayerIndex);
-              const decision = botResolveEffect(bot, opponents, stateAfterDiscard.effectType, memory, turnNumber, difficulty);
-
-              if (decision.targetCardIds.length > 0) {
-                setTimeout(() => {
-                  decision.targetCardIds.forEach((id) => get().resolveEffect(id));
-                }, 1000);
-              } else {
-                get().declineEffect();
-              }
-            }
+            get().resolveBotEffect(currentPlayerIndex, bot.id, get().effectType, memory, turnNumber, difficulty);
           }
         }, 1200);
+      },
+
+      resolveBotEffect: (botIndex, botId, effectType, memory, turnNumber, difficulty) => {
+        const state = get();
+        if (state.turnPhase !== 'effect' || !effectType || state.currentPlayerIndex !== botIndex) return;
+
+        const bot = state.players[botIndex];
+        const opponents = state.players.filter((_, i) => i !== botIndex);
+        const decision = botResolveEffect(bot, opponents, effectType, memory, turnNumber, difficulty);
+
+        if (decision.targetCardIds.length === 0) {
+          get().declineEffect();
+          return;
+        }
+
+        setTimeout(() => {
+          const currentState = get();
+          if (currentState.currentPlayerIndex !== botIndex) return;
+
+          if (currentState.effectType === 'peek_own' || currentState.effectType === 'peek_opponent') {
+            get().resolveEffect(decision.targetCardIds[0]);
+            return;
+          }
+
+          // Swap effects: feed each chosen card through selectCard, then confirm.
+          for (const cardId of decision.targetCardIds) {
+            get().selectCard(cardId);
+          }
+          get().confirmEffect();
+        }, 1000);
       },
 
       resetStore: () => {

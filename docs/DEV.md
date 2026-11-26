@@ -2,7 +2,7 @@
 
 **Version:** 2.0.0  
 **Last Updated:** 2026-02-22  
-**Status:** Alpha / Online backend (Supabase) + Auth/Profile
+**Status:** Online backend (Cloudflare Worker API, `kaboo-api`) + Auth/Profile
 
 ## Table of Contents
 
@@ -46,10 +46,10 @@ Kaboo is installable as a Progressive Web App (PWA) with a service worker and we
 - **Canonical routes:**
 - `/` – Home screen and mode selection
 - `/single` – Offline mode vs bots (uses the `offlineStore` and `GameEngine`)
-- `/multiplayer` – Online mode vs other players (backed by `onlineStore` and the Supabase backend)
+- `/multiplayer` – Online mode vs other players (backed by `onlineStore`, the Worker REST API, and WebSocket Durable Objects)
 - `/docs` – In-app documentation (player guide + developer docs)
-- `/auth/login` – Email/password login via Supabase Auth
-- `/auth/register` – Email/password signup; sends Supabase verification email
+- `/auth/login` – Email/password login via the Worker API (`POST /auth/session`)
+- `/auth/register` – Email/password signup (`POST /auth/register`)
 - `/verified` – Simple confirmation page after email verification
 - `/profile` – User profile: username, avatar URL, stats, and recent game history
 - A global profile button is rendered in the top-right on non-game pages. It:
@@ -143,14 +143,14 @@ A robust single-player mode against computer opponents.
 ## Missing Features & Gaps
 
 ### Online Multiplayer
-The multiplayer experience is now backed by a real Supabase project but still needs hardening.
-- **Networking Layer:** Supabase Edge Functions + Realtime are used for lobby creation, joining, ready states, and game progression.
-- **Lobby Logic:** `createGame`, `joinGame`, `toggle-ready`, `start-game`, `leave-game`, and related flows are implemented against Supabase tables.
+The multiplayer experience is backed by the Cloudflare Worker API (`kaboo-api`) but still needs hardening.
+- **Networking Layer:** REST (`/rooms`, `/auth/*`) plus WebSocket Durable Objects (`/:code/ws`, `/:code/state`) for lobby creation, joining, ready states, and game progression.
+- **Lobby Logic:** `createGame`, `joinGame`, `readyRoom`, `startRoom`, `leaveRoom`, and related flows are implemented against the Worker API and D1 registry.
 - **Synchronization:** Realtime listeners keep clients in sync, but edge cases and reconnect behavior still need more testing and polish.
 
 ### Backend & Persistence
-- **API:** A Supabase backend now exists with Edge Functions for core game flows and profile management (`create-game`, `join-game`, `get-profile`, `update-profile`, etc.).
-- **Database:** Postgres tables store:
+- **API:** The `kaboo-api` Worker exposes REST routes for auth, rooms, and profile management (`/auth/*`, `/rooms`, `/profile`).
+- **Database:** D1 tables store:
     - User accounts and profiles.
     - Match metadata and game state.
     - Basic match history for the profile page.
@@ -160,7 +160,7 @@ The multiplayer experience is now backed by a real Supabase project but still ne
     - Admin tooling and data cleanup routines.
 
 ### Authentication
-- **User System:** Email/password auth is implemented via Supabase Auth.
+- **User System:** Email/password auth is implemented via the Worker API with HttpOnly session cookies.
     - `/auth/register` – creates an account and sends a verification email.
     - `/auth/login` – logs in with email/password.
     - `/verified` – landing page after email verification.
@@ -169,10 +169,10 @@ The multiplayer experience is now backed by a real Supabase project but still ne
     - Users can edit username and avatar URL, which are persisted in the backend.
 - **Known Gaps:**
     - No social login providers configured yet.
-    - No in-app password reset/change UI (Supabase reset links can still be used).
+    - No in-app password reset/change UI.
 
 ### Testing & QA
-- **Test Coverage:** Basic unit tests exist in `src/test/`, plus real-Supabase integration tests for online flows and profile endpoints (see `docs/REAL_API_TESTS.md`).
+- **Test Coverage:** Unit, scenario, component and local HTTP/WebSocket transport integration tests run via `pnpm test`. Real Worker wire tests and browser UAT remain separate (see `docs/REAL_API_TESTS.md`).
 - **E2E Testing:** No browser-level End-to-End (Cypress/Playwright) test suite is set up yet.
 - **Edge Cases:** Complex interaction chains (e.g., multiple taps in quick succession, reconnects, and race conditions in multiplayer) still need more robust stress testing.
 

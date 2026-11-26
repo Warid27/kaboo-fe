@@ -1,4 +1,4 @@
-import type { GameSettings } from '@/types/game';
+import type { GameSettings, GameState } from '@/types/game';
 
 export type ApiActionType =
   | 'READY_TO_PLAY'
@@ -22,13 +22,17 @@ export interface GameActionPayload {
   card2?: { playerId: string; cardIndex: number };
 }
 
-export interface RoomListItem {
+/** Shape returned by GET /rooms and POST /rooms — matches server PublicRoom. */
+export interface RoomInfo {
   code: string;
   host: string;
-  playerCount: number;
-  players: Record<string, { name: string; isReady: boolean }>;
-  status: string;
+  players: string[];
+  ready: string[];
+  status: 'lobby' | 'playing' | 'ended';
+  settings: Partial<GameSettings>;
 }
+
+export type RoomListItem = RoomInfo;
 
 const API_BASE = process.env.NEXT_PUBLIC_API_URL || '';
 
@@ -47,13 +51,19 @@ async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
     try {
       const body = await res.json();
       if (body && typeof body === 'object') {
-        if (typeof (body as { error?: unknown }).error === 'string') {
-          message = (body as { error: string }).error;
-        } else if (typeof (body as { message?: unknown }).message === 'string') {
-          message = (body as { message: string }).message;
+        // Prefer the human-readable message over the machine code
+        const code = (body as { error?: unknown }).error;
+        const msg = (body as { message?: unknown }).message;
+        if (typeof msg === 'string' && msg && typeof code === 'string') {
+          message = `${msg} (${code})`;
+        } else if (typeof msg === 'string' && msg) {
+          message = msg;
+        } else if (typeof code === 'string') {
+          message = code;
         }
       }
     } catch {
+      // Unparseable error body — keep the status-based message
     }
     throw new Error(message);
   }
@@ -64,14 +74,22 @@ async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
   return JSON.parse(text) as T;
 }
 
+interface ServerUser {
+  user: { id: string; email: string };
+}
+
+interface ServerRoom {
+  room: RoomInfo;
+}
+
 export const gameApi = {
   async register(email: string, password: string): Promise<{ userId: string }> {
-    const result = await request<{ userId: string }>('/auth/register', {
+    const result = await request<ServerUser>('/auth/register', {
       method: 'POST',
       body: JSON.stringify({ email, password }),
     });
     await this.login(email, password);
-    return result;
+    return { userId: result.user.id };
   },
 
   async login(email: string, password: string): Promise<void> {
@@ -87,28 +105,32 @@ export const gameApi = {
 
   async getMe(): Promise<{ userId: string; email: string } | null> {
     try {
-      return await request<{ userId: string; email: string }>('/auth/me');
+      const result = await request<ServerUser>('/auth/me');
+      return { userId: result.user.id, email: result.user.email };
     } catch {
       return null;
     }
   },
 
-  async createRoom(settings?: Partial<GameSettings>): Promise<{ code: string; host: string }> {
-    return await request<{ code: string; host: string }>('/rooms', {
+  async createRoom(settings?: Partial<GameSettings>): Promise<RoomInfo> {
+    const result = await request<ServerRoom>('/rooms', {
       method: 'POST',
       body: JSON.stringify({ settings }),
     });
+    return result.room;
   },
 
   async listRooms(): Promise<RoomListItem[]> {
-    return await request<RoomListItem[]>('/rooms');
+    const result = await request<{ rooms: RoomListItem[] }>('/rooms');
+    return result.rooms ?? [];
   },
 
-  async joinRoom(code: string): Promise<{ code: string; players: Record<string, unknown>; status: string }> {
-    return await request<{ code: string; players: Record<string, unknown>; status: string }>('/rooms/join', {
+  async joinRoom(code: string): Promise<RoomInfo> {
+    const result = await request<ServerRoom>('/rooms/join', {
       method: 'POST',
       body: JSON.stringify({ code }),
     });
+    return result.room;
   },
 
   async leaveRoom(code: string): Promise<void> {
@@ -126,7 +148,7 @@ export const gameApi = {
   async kickPlayer(code: string, targetUserId: string): Promise<void> {
     await request<void>(`/rooms/${encodeURIComponent(code)}/kick`, {
       method: 'POST',
-      body: JSON.stringify({ targetUserId }),
+      body: JSON.stringify({ targetId: targetUserId }),
     });
   },
 
@@ -134,57 +156,21 @@ export const gameApi = {
     return await request<unknown>('/profile');
   },
 
-  async updateProfile(data: { username?: string; avatarUrl?: string | null }): Promise<unknown> {
-    return await request<unknown>('/profile', {
+  async updateProfile(data: { username?: string; avatarUrl?: string | null }): Promise<{ profile: { id: string; username: string; avatarUrl: string | null; createdAt: string } }> {
+    return await request<{ profile: { id: string; username: string; avatarUrl: string | null; createdAt: string } }>('/profile', {
       method: 'PATCH',
       body: JSON.stringify(data),
     });
   },
 
-  async createGame(_playerName: string): Promise<{ gameId: string; roomCode: string }> {
-    const result = await request<{ code: string; host: string }>('/rooms', {
-      method: 'POST',
-    });
-    return { gameId: result.code, roomCode: result.code };
-  },
-
-  async joinGame(roomCode: string, _playerName: string): Promise<{ gameId: string }> {
-    const result = await request<{ code: string }>('/rooms/join', {
-      method: 'POST',
-      body: JSON.stringify({ code: roomCode }),
-    });
-    return { gameId: result.code };
-  },
-
-  async endGame(gameId: string): Promise<void> {
-    await request<void>(`/rooms/${encodeURIComponent(gameId)}/leave`, { method: 'POST' });
-  },
-
-  async leaveGame(gameId: string): Promise<void> {
-    await request<void>(`/rooms/${encodeURIComponent(gameId)}/leave`, { method: 'POST' });
-  },
-
-  async toggleReady(gameId: string, isReady: boolean): Promise<void> {
-    if (isReady) {
-      await request<void>(`/rooms/${encodeURIComponent(gameId)}/ready`, { method: 'POST' });
-    }
-  },
-
-  async startGame(gameId: string): Promise<void> {
-    await request<void>(`/rooms/${encodeURIComponent(gameId)}/start`, { method: 'POST' });
-  },
-
-  async getGameState(_gameId: string): Promise<{ game_state: unknown }> {
-    return await request<{ game_state: unknown }>(`/rooms`);
-  },
-
-  async playMove(_gameId: string, _action: unknown): Promise<void> {
-  },
-
-  async updateSettings(_gameId: string, _settings: unknown): Promise<void> {
-  },
-
-  subscribeToGame(_gameId: string, _onState: (state: unknown) => void, _onError: (error: Error) => void): { unsubscribe: () => void } {
-    return { unsubscribe: () => {} };
+  /**
+   * GET /:code/state — sanitized GameState from the Durable Object.
+   * Returns null until the DO has state (e.g. lobby before start).
+   */
+  async getRoomState(code: string): Promise<GameState | null> {
+    const result = await request<{ state: GameState | null }>(
+      `/${encodeURIComponent(code.toUpperCase())}/state`,
+    );
+    return result.state ?? null;
   },
 };

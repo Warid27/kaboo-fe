@@ -36,7 +36,7 @@ beforeEach(() => {
 
 describe('gameApi.register', () => {
   it('calls POST /auth/register with correct body then logs in', async () => {
-    mockFetch.mockResolvedValue(okResponse({ userId: 'u1' }));
+    mockFetch.mockResolvedValue(okResponse({ user: { id: 'u1', email: 'a@b.com' } }));
 
     const result = await gameApi.register('a@b.com', 'pass');
 
@@ -88,7 +88,7 @@ describe('gameApi.logout', () => {
 
 describe('gameApi.getMe', () => {
   it('calls GET /auth/me and returns user object', async () => {
-    mockFetch.mockResolvedValue(okResponse({ userId: 'u1', email: 'a@b.com' }));
+    mockFetch.mockResolvedValue(okResponse({ user: { id: 'u1', email: 'a@b.com' } }));
 
     const result = await gameApi.getMe();
 
@@ -110,7 +110,7 @@ describe('gameApi.getMe', () => {
 
 describe('gameApi.createRoom', () => {
   it('calls POST /rooms with settings and returns {code, host}', async () => {
-    mockFetch.mockResolvedValue(okResponse({ code: 'ROOM', host: 'h1' }));
+    mockFetch.mockResolvedValue(okResponse({ room: { code: 'ROOM', host: 'h1', players: ['h1'], ready: [], status: 'lobby', settings: {} } }));
 
     const result = await gameApi.createRoom({ numPlayers: 4 });
 
@@ -120,16 +120,16 @@ describe('gameApi.createRoom', () => {
       credentials: 'include',
       headers: { 'Content-Type': 'application/json' },
     });
-    expect(result).toEqual({ code: 'ROOM', host: 'h1' });
+    expect(result).toEqual({ code: 'ROOM', host: 'h1', players: ['h1'], ready: [], status: 'lobby', settings: {} });
   });
 });
 
 describe('gameApi.listRooms', () => {
   it('calls GET /rooms and returns array', async () => {
     const rooms = [
-      { code: 'ROOM', host: 'h1', playerCount: 1, players: {}, status: 'waiting' },
+      { code: 'ROOM', host: 'h1', players: ['h1'], ready: [], status: 'lobby', settings: {} },
     ];
-    mockFetch.mockResolvedValue(okResponse(rooms));
+    mockFetch.mockResolvedValue(okResponse({ rooms }));
 
     const result = await gameApi.listRooms();
 
@@ -143,7 +143,7 @@ describe('gameApi.listRooms', () => {
 
 describe('gameApi.joinRoom', () => {
   it('calls POST /rooms/join with code', async () => {
-    mockFetch.mockResolvedValue(okResponse({ code: 'ROOM', players: {}, status: 'waiting' }));
+    mockFetch.mockResolvedValue(okResponse({ room: { code: 'ROOM', host: 'h1', players: ['h1', 'u1'], ready: [], status: 'lobby', settings: {} } }));
 
     const result = await gameApi.joinRoom('ROOM');
 
@@ -153,7 +153,7 @@ describe('gameApi.joinRoom', () => {
       credentials: 'include',
       headers: { 'Content-Type': 'application/json' },
     });
-    expect(result).toEqual({ code: 'ROOM', players: {}, status: 'waiting' });
+    expect(result).toEqual({ code: 'ROOM', host: 'h1', players: ['h1', 'u1'], ready: [], status: 'lobby', settings: {} });
   });
 });
 
@@ -200,14 +200,14 @@ describe('gameApi.startRoom', () => {
 });
 
 describe('gameApi.kickPlayer', () => {
-  it('calls POST /rooms/:code/kick with targetUserId', async () => {
+  it('calls POST /rooms/:code/kick with targetId', async () => {
     mockFetch.mockResolvedValue(okResponse(undefined, 204));
 
     await gameApi.kickPlayer('ROOM', 'u2');
 
     expect(mockFetch).toHaveBeenCalledWith(url('/rooms/ROOM/kick'), {
       method: 'POST',
-      body: JSON.stringify({ targetUserId: 'u2' }),
+      body: JSON.stringify({ targetId: 'u2' }),
       credentials: 'include',
       headers: { 'Content-Type': 'application/json' },
     });

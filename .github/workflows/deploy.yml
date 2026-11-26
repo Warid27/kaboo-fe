@@ -19,6 +19,9 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - run: pnpm test
+        env:
+          NEXT_PUBLIC_API_URL: https://kaboo-api.warid.web.id
+          NEXT_PUBLIC_IS_ONLINE: 'true'
 
   build-and-deploy:
     needs: test
@@ -34,9 +37,14 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - run: pnpm build
+        env:
+          NEXT_PUBLIC_API_URL: https://kaboo-api.warid.web.id
+          NEXT_PUBLIC_IS_ONLINE: 'true'
+      - name: Verify static export
+        run: test -f out/index.html
       - name: Deploy to Cloudflare Pages
         uses: cloudflare/wrangler-action@v3
         with:
           apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-          command: pages deploy .next --project-name=kaboo
+          command: pages deploy ./out --project-name=kaboo

@@ -59,9 +59,13 @@ describe('Scenario 23: Effect During Kaboo Final Round', () => {
     store.confirmEffect();
 
     // 5. Verify swap happened
-    const state = useOfflineStore.getState();
+    let state = useOfflineStore.getState();
     expect(state.players[0].cards[0].id).toBe('p3-c1');
     expect(state.players[2].cards[0].id).toBe('p1-c1');
+    // confirmEffect now completes the tap lifecycle: tap_window -> end_turn
+    expect(state.turnPhase).toBe('tap_window');
+    vi.advanceTimersByTime(3000);
+    state = useOfflineStore.getState();
     expect(state.turnPhase).toBe('end_turn');
   });
 });

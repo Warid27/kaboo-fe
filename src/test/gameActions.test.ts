@@ -123,6 +123,10 @@ describe('Game Actions', () => {
 
       vi.advanceTimersByTime(2500);
       state = useOfflineStore.getState();
+      expect(state.turnPhase).toBe('tap_window');
+      expect(state.effectType).toBeNull();
+      vi.advanceTimersByTime(3000);
+      state = useOfflineStore.getState();
       expect(state.turnPhase).toBe('end_turn');
       expect(state.effectType).toBeNull();
     });
@@ -138,6 +142,9 @@ describe('Game Actions', () => {
       expect(state.peekedCards).toContain(oppCardId);
 
       vi.advanceTimersByTime(2500);
+      state = useOfflineStore.getState();
+      expect(state.turnPhase).toBe('tap_window');
+      vi.advanceTimersByTime(3000);
       state = useOfflineStore.getState();
       expect(state.turnPhase).toBe('end_turn');
     });
@@ -158,9 +165,15 @@ describe('Game Actions', () => {
 
       state.confirmEffect();
       state = useOfflineStore.getState();
-      expect(state.turnPhase).toBe('end_turn');
+      // confirmEffect now completes the tap lifecycle (tap_window,
+      // auto-finalizing after 3000ms → end_turn for the human player)
+      expect(state.turnPhase).toBe('tap_window');
+      expect(state.tapState?.phase).toBe('window');
       expect(state.effectType).toBeNull();
       expect(state.selectedCards).toHaveLength(0);
+      vi.advanceTimersByTime(3000);
+      state = useOfflineStore.getState();
+      expect(state.turnPhase).toBe('end_turn');
     });
 
     it('decline effect → end_turn', () => {
@@ -169,9 +182,12 @@ describe('Game Actions', () => {
 
       state.declineEffect();
       state = useOfflineStore.getState();
-      expect(state.turnPhase).toBe('end_turn');
+      expect(state.turnPhase).toBe('tap_window');
       expect(state.effectType).toBeNull();
       expect(state.showEffectOverlay).toBe(false);
+      vi.advanceTimersByTime(3000);
+      state = useOfflineStore.getState();
+      expect(state.turnPhase).toBe('end_turn');
     });
   });
 });

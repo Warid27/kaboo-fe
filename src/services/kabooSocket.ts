@@ -18,7 +18,7 @@ export type KabooSocketState = 'disconnected' | 'connecting' | 'connected' | 'lo
 export interface KabooSocketEvents {
   state: (state: GameState) => void;
   error: (payload: { message: string }) => void;
-  kicked: () => void;
+  kicked: (payload?: { reason?: string }) => void;
   connected: () => void;
   disconnected: () => void;
   lost: () => void;
@@ -26,7 +26,9 @@ export interface KabooSocketEvents {
 
 type ServerMessage =
   | { t: 'state'; state: GameState }
-  | { t: 'error'; message: string };
+  | { t: 'error'; message: string }
+  | { t: 'pong' }
+  | { t: 'kicked'; reason?: string };
 
 const HEARTBEAT_INTERVAL_MS = 25_000;
 const PONG_TIMEOUT_MS = 5_000;
@@ -34,19 +36,24 @@ const MAX_RECONNECT_ATTEMPTS = 10;
 const BASE_RECONNECT_DELAY_MS = 1_000;
 const MAX_RECONNECT_DELAY_MS = 10_000;
 
-function resolveSocketUrl(roomCode: string, userId: string): string {
+/**
+ * Identity comes exclusively from the HttpOnly session cookie, which the
+ * browser attaches to same-site WebSocket handshakes. Never put a userId in
+ * the URL — the server ignores it.
+ */
+function resolveSocketUrl(roomCode: string): string {
   const base = process.env.NEXT_PUBLIC_API_URL;
+  const path = `/${encodeURIComponent(roomCode)}/ws`;
   if (base) {
-    return `${base.replace(/\/+$/, '')}/${roomCode}/ws?userId=${encodeURIComponent(userId)}`;
+    return `${base.replace(/\/+$/, '')}${path}`;
   }
   const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
-  return `${protocol}//${window.location.host}/${roomCode}/ws?userId=${encodeURIComponent(userId)}`;
+  return `${protocol}//${window.location.host}${path}`;
 }
 
 export class KabooSocket {
   private ws: WebSocket | null = null;
   private roomCode = '';
-  private userId = '';
   private currentState: KabooSocketState = 'disconnected';
   private listeners: { [K in keyof KabooSocketEvents]: KabooSocketEvents[K][] } = {
     state: [],
@@ -68,9 +75,8 @@ export class KabooSocket {
     return this.currentState;
   }
 
-  connect(roomCode: string, userId: string): void {
+  connect(roomCode: string): void {
     this.roomCode = roomCode;
-    this.userId = userId;
     this.manualClose = false;
     this.kicked = false;
     this.reconnectAttempts = 0;
@@ -109,10 +115,13 @@ export class KabooSocket {
     }
   }
 
-  send(msg: WSMessage): void {
+  /** Returns true if the message was handed to an open socket. */
+  send(msg: WSMessage): boolean {
     if (this.ws && this.ws.readyState === WebSocket.OPEN) {
       this.ws.send(JSON.stringify(msg));
+      return true;
     }
+    return false;
   }
 
   on<K extends keyof KabooSocketEvents>(event: K, handler: KabooSocketEvents[K]): () => void {
@@ -128,9 +137,15 @@ export class KabooSocket {
     }
   }
 
+  removeAllListeners(): void {
+    (Object.keys(this.listeners) as Array<keyof KabooSocketEvents>).forEach((key) => {
+      this.listeners[key] = [];
+    });
+  }
+
   private open(): void {
     this.currentState = 'connecting';
-    const ws = new WebSocket(resolveSocketUrl(this.roomCode, this.userId));
+    const ws = new WebSocket(resolveSocketUrl(this.roomCode));
     this.ws = ws;
     ws.onopen = () => {
       if (this.ws !== ws) return;
@@ -147,13 +162,13 @@ export class KabooSocket {
       if (this.ws !== ws) return;
       this.ws = null;
       this.stopHeartbeat();
-      if (event.code === 4001) {
+      if (event.code === 4001 && !this.kicked) {
         this.kicked = true;
         this.currentState = 'disconnected';
         this.emit('kicked');
         return;
       }
-      if (this.manualClose) {
+      if (this.manualClose || this.kicked) {
         this.currentState = 'disconnected';
         this.emit('disconnected');
         return;
@@ -175,19 +190,33 @@ export class KabooSocket {
       return;
     }
     if (!parsed || typeof parsed !== 'object' || !('t' in parsed)) return;
-    const msg = parsed as ServerMessage;
+
+    // Any inbound traffic proves the connection is alive
     if (this.awaitingPong) {
       this.awaitingPong = false;
       if (this.pongTimer) {
         clearTimeout(this.pongTimer);
         this.pongTimer = null;
       }
-      if (msg.t === 'error' && msg.message === 'Invalid action') return;
     }
-    if (msg.t === 'state') {
-      this.emit('state', msg.state);
-    } else if (msg.t === 'error') {
-      this.emit('error', { message: msg.message });
+
+    const msg = parsed as ServerMessage;
+    switch (msg.t) {
+      case 'state':
+        this.emit('state', msg.state);
+        break;
+      case 'error':
+        this.emit('error', { message: msg.message });
+        break;
+      case 'kicked':
+        this.kicked = true;
+        this.emit('kicked', { reason: msg.reason });
+        try {
+          this.ws?.close(4001, msg.reason ?? 'Kicked');
+        } catch {}
+        break;
+      case 'pong':
+        break;
     }
   }
 
@@ -260,8 +289,7 @@ export class KabooSocket {
   }
 
   private emit<K extends keyof KabooSocketEvents>(event: K, ...args: Parameters<KabooSocketEvents[K]>): void {
-    const handlers = this.listeners[event];
-    for (const handler of handlers) {
+    for (const handler of [...this.listeners[event]]) {
       (handler as (...a: typeof args) => void)(...args);
     }
   }

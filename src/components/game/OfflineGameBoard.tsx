@@ -62,7 +62,7 @@ export function OfflineGameBoard() {
   }, [currentPlayerIndex, turnPhase]);
 
   useEffect(() => {
-    if (currentPlayerIndex === 0 && gamePhase === 'playing' && turnPhase !== 'effect' && !tapState && !isPaused) {
+    if (currentPlayerIndex === 0 && (gamePhase === 'playing' || gamePhase === 'kaboo_final') && turnPhase !== 'effect' && !tapState && !isPaused) {
       timerRef.current = setInterval(() => {
         setTurnTimeRemaining(prev => Math.max(0, prev - 1));
       }, 1000);

@@ -83,7 +83,7 @@ export function EffectOverlay({
   }
 
   const showDecline = effectType !== 'peek_own' && effectType !== 'peek_opponent';
-  const isUrgent = effectTimeRemaining <= 3;
+  const isUrgent = effectTimeRemaining > 0 && effectTimeRemaining <= 3;
 
   return (
     <AnimatePresence>
@@ -103,14 +103,15 @@ export function EffectOverlay({
               <h2 className="font-display text-base font-bold text-gradient-accent">
                 {name}
               </h2>
-              {/* Effect timer */}
-              <span
-                className={`font-display text-sm font-bold ${
-                  isUrgent ? 'text-destructive animate-pulse' : 'text-muted-foreground'
-                }`}
-              >
-                {effectTimeRemaining}s
-              </span>
+              {effectTimeRemaining > 0 && (
+                <span
+                  className={`font-display text-sm font-bold ${
+                    isUrgent ? 'text-destructive animate-pulse' : 'text-muted-foreground'
+                  }`}
+                >
+                  {effectTimeRemaining}s
+                </span>
+              )}
             </div>
             <p className="mt-0.5 font-body text-xs text-muted-foreground">
               {description}

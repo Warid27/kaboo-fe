@@ -251,7 +251,7 @@ export function HomeScreen() {
                         {room.code}
                       </span>
                       <span className="font-body text-xs text-muted-foreground">
-                        {room.host} • {room.playerCount} player{room.playerCount !== 1 ? 's' : ''}
+                        {room.host} • {room.players.length} player{room.players.length !== 1 ? 's' : ''}
                       </span>
                     </div>
                     <Button

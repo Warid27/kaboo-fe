@@ -7,6 +7,12 @@ import {
   botShouldCallKaboo 
 } from '@/lib/botAI';
 
+const delay = (ms: number): Promise<void> => {
+  const { promise, resolve } = Promise.withResolvers<void>();
+  setTimeout(resolve, ms);
+  return promise;
+};
+
 export const useOfflineGame = () => {
   const state = useOfflineStore();
   
@@ -23,30 +29,35 @@ export const useOfflineGame = () => {
     }
   }, [state.gamePhase]);
 
-  // 2. Bot Turn Logic
+  // 2. Bot Turn Logic (hook driver) — shares the store driver via a
+  // single-flight guard (botTurnInFlightFor) so the two never interleave
+  // on the same bot turn.
   useEffect(() => {
-    if (state.gamePhase === 'playing' && state.currentPlayerIndex > 0 && !state.isPaused) {
+    if ((state.gamePhase === 'playing' || state.gamePhase === 'kaboo_final') && state.currentPlayerIndex > 0 && !state.isPaused) {
+      const idx = state.currentPlayerIndex;
+      if (state.botTurnInFlightFor === idx) return;
+      useOfflineStore.setState({ botTurnInFlightFor: idx });
       const currentPlayer = state.players[state.currentPlayerIndex];
       const botMemory = state.botMemories[currentPlayer.id];
       if (!botMemory) return;
 
       const runBotTurn = async () => {
         // Wait a bit for natural feel
-        await new Promise(r => setTimeout(r, 1000 + Math.random() * 1000));
-        
+        await delay(1000 + Math.random() * 1000);
+
         // Re-check pause state after delay
         if (useOfflineStore.getState().isPaused) return;
 
         // a. Maybe call Kaboo
         if (!state.kabooCalled && botShouldCallKaboo(currentPlayer, botMemory, state.turnNumber, state.settings.botDifficulty)) {
           state.callKaboo();
-          await new Promise(r => setTimeout(r, 1000));
+          await delay(1000);
           if (useOfflineStore.getState().isPaused) return;
         }
 
         // b. Draw card
         state.drawCard();
-        await new Promise(r => setTimeout(r, 1000));
+        await delay(1000);
         if (useOfflineStore.getState().isPaused) return;
 
         // Refresh state after draw
@@ -55,10 +66,10 @@ export const useOfflineGame = () => {
 
         // c. Decide action
         const decision = botDecideAction(
-          currentPlayer, 
-          heldCard, 
-          botMemory, 
-          state.turnNumber, 
+          currentPlayer,
+          heldCard,
+          botMemory,
+          state.turnNumber,
           state.settings.botDifficulty
         );
 
@@ -66,13 +77,13 @@ export const useOfflineGame = () => {
           state.swapCard(decision.swapCardId);
         } else {
           state.discardHeldCard();
-          
+
           // d. Handle effect if discarded card has one
           const updatedState = useOfflineStore.getState();
           if (updatedState.turnPhase === 'effect' && updatedState.effectType) {
-            await new Promise(r => setTimeout(r, 1000));
+            await delay(1000);
             if (useOfflineStore.getState().isPaused) return;
-            
+
             const effectDecision = botResolveEffect(
               currentPlayer,
               state.players.filter(p => p.id !== currentPlayer.id),
@@ -81,7 +92,7 @@ export const useOfflineGame = () => {
               state.turnNumber,
               state.settings.botDifficulty
             );
-            
+
             if (effectDecision.targetCardIds.length > 0) {
               state.resolveEffect(effectDecision.targetCardIds[0]);
             }
@@ -89,9 +100,10 @@ export const useOfflineGame = () => {
         }
 
         // e. End turn
-        await new Promise(r => setTimeout(r, 1000));
+        await delay(1000);
         if (useOfflineStore.getState().isPaused) return;
         state.endTurn();
+        useOfflineStore.setState({ botTurnInFlightFor: null });
       };
 
       runBotTurn();

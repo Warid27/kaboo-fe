@@ -44,11 +44,14 @@ describe('Scenario 12: Jack -> Queen -> King Chain (Swap Hell)', () => {
     store.selectCard('c-3');
     store.selectCard('c-2');
     store.confirmEffect();
-    
+
     // Verify swap: P1 now has [A, 3], Bot has [2, 4]
     let state = useOfflineStore.getState();
     expect(state.players[0].cards[1].id).toBe('c-3');
     expect(state.players[1].cards[0].id).toBe('c-2');
+    vi.advanceTimersByTime(3000); // tap window auto-finalizes
+    expect(state.turnPhase).toBe('tap_window');
+    state = useOfflineStore.getState();
     expect(state.turnPhase).toBe('end_turn');
     store.endTurn();
 

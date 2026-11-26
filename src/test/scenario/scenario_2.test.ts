@@ -54,9 +54,11 @@ describe('Scenario 2: The "Effect Chain" (Strategy: Information War)', () => {
     expect(state.discardPile[state.discardPile.length - 1].rank).toBe('8');
     expect(state.currentPlayerIndex).toBe(0); // Player's turn
 
-    // Trigger effect
+    // Trigger effect (peek_own; resolveEffect schedules a 2500ms completion)
     store.resolveEffect(botCards[1].id);
-    store.confirmEffect();
+    vi.advanceTimersByTime(2500); // peek completes -> tap window opens
+    vi.advanceTimersByTime(3000); // tap window auto-finalizes -> end_turn
+    useOfflineStore.setState({ currentPlayerIndex: 0, turnPhase: 'draw' });
 
     // --- Turn 2: Player draws a Jack (Blind Swap) ---
     store.drawCard();
