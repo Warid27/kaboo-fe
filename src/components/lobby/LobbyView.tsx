@@ -145,7 +145,7 @@ export function LobbyView({
             />
           ))}
           <span className="ml-2 font-body text-sm text-muted-foreground">
-            {isOffline ? 'Bots are warming up...' : 'Waiting for players...'}
+            {isOffline ? 'Bots are ready' : 'Waiting for players...'}
           </span>
         </motion.div>
 

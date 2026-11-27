@@ -13,6 +13,7 @@ describe('Scenario 28: Window Resize During Effect Selection', () => {
     useOfflineStore.setState({
       gamePhase: 'playing',
       currentPlayerIndex: 0,
+      turnPhase: 'effect',
       effectType: 'full_vision_swap',
       effectStep: 'select',
       players: [

@@ -111,8 +111,8 @@ export function getEffectDescription(effect: EffectType): string {
     case 'peek_own': return 'Look at one of your own cards.';
     case 'peek_opponent': return "Look at one of an opponent's cards.";
     case 'blind_swap': return 'Swap any two cards on the table without looking.';
-    case 'semi_blind_swap': return "Look at an opponent's card, then decide whether to swap.";
-    case 'full_vision_swap': return 'Look at two cards, then decide whether to swap them.';
+    case 'semi_blind_swap': return 'Look at any card on the table, then decide whether to swap it with any other card.';
+    case 'full_vision_swap': return 'Look at any two cards on the table, then decide whether to swap them.';
     default: return '';
   }
 }

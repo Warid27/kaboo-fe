@@ -2,7 +2,6 @@
 
 import { useEffect, useState, useCallback } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useOnlineStore } from '@/store/onlineStore';
 import { useOfflineStore } from '@/store/offlineStore';
@@ -281,12 +280,12 @@ export function HomeScreen() {
         className="absolute bottom-4 flex items-center gap-3"
       >
         <span className={`font-body text-xs text-muted-foreground`}>v{process.env.NEXT_PUBLIC_APP_VERSION} — {process.env.NEXT_PUBLIC_APP_DESCRIPTION}</span>
-        <Link
+        <a
           href="/docs"
           className="font-body text-xs text-primary/70 underline-offset-2 hover:text-primary hover:underline transition-colors"
         >
           Docs
-        </Link>
+        </a>
       </motion.div>
 
       {/* Stats Modal */}

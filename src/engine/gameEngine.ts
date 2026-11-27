@@ -96,7 +96,7 @@ export const GameEngine = {
   /**
    * Handles swapping the held card with a card from the player's hand.
    */
-  swapCard: (state: EngineState, playerIndex: number, cardId: string): EngineState => {
+  swapCard: (state: EngineState, playerIndex: number, cardId: string, useEffectCards = true): EngineState => {
     if (state.turnPhase !== 'action' || !state.heldCard) return state;
 
     const players = [...state.players];
@@ -112,7 +112,7 @@ export const GameEngine = {
     players[playerIndex] = player;
 
     const discarded = { ...oldCard, faceUp: true };
-    const effectType = getEffectType(discarded.rank);
+    const effectType = useEffectCards ? getEffectType(discarded.rank) : null;
 
     return {
       ...state,
@@ -128,11 +128,11 @@ export const GameEngine = {
   /**
    * Handles discarding the currently held card.
    */
-  discardHeldCard: (state: EngineState): EngineState => {
+  discardHeldCard: (state: EngineState, useEffectCards = true): EngineState => {
     if (state.turnPhase !== 'action' || !state.heldCard) return state;
 
     const discardedCard = { ...state.heldCard, faceUp: true };
-    const effectType = getEffectType(discardedCard.rank);
+    const effectType = useEffectCards ? getEffectType(discardedCard.rank) : null;
     const turnPhase: TurnPhase = effectType ? 'effect' : 'end_turn';
 
     return {
@@ -208,72 +208,53 @@ export const GameEngine = {
    */
   confirmEffect: (state: EngineState): EngineState => {
     if (state.turnPhase !== 'effect' || !state.effectType) return state;
-
+    const findOwner = (cardId: string) => state.players.findIndex(p => p.cards.some(c => c.id === cardId));
+    let swapPair: [string, string] | null = null;
+    if (state.effectType === 'blind_swap') {
+      if (state.selectedCards.length === 2 && state.selectedCards[0] !== state.selectedCards[1] && findOwner(state.selectedCards[0]) >= 0 && findOwner(state.selectedCards[1]) >= 0) swapPair = [state.selectedCards[0], state.selectedCards[1]];
+    } else if (state.effectType === 'semi_blind_swap') {
+      // Queen (legacy ANY): peeked card (preview) swapped with ANY other distinct card (selected).
+      if (state.effectStep === 'preview' && state.effectPreviewCardIds.length === 1 && state.selectedCards.length === 1 && state.effectPreviewCardIds[0] !== state.selectedCards[0] && findOwner(state.effectPreviewCardIds[0]) >= 0 && findOwner(state.selectedCards[0]) >= 0) swapPair = [state.effectPreviewCardIds[0], state.selectedCards[0]];
+    } else if (state.effectType === 'full_vision_swap') {
+      // King (legacy ANY): any two distinct cards on the table; preview ids are source of truth.
+      if (state.effectStep === 'preview' && state.effectPreviewCardIds.length === 2 && state.effectPreviewCardIds[0] !== state.effectPreviewCardIds[1] && findOwner(state.effectPreviewCardIds[0]) >= 0 && findOwner(state.effectPreviewCardIds[1]) >= 0) swapPair = [state.effectPreviewCardIds[0], state.effectPreviewCardIds[1]];
+    }
+    if (!swapPair) return state;
     let players = [...state.players];
-
-    if (state.effectType === 'blind_swap' || state.effectType === 'semi_blind_swap' || state.effectType === 'full_vision_swap') {
-      if (state.selectedCards.length === 2) {
-        const [id1, id2] = state.selectedCards;
-        let card1: Card | null = null;
-        let card2: Card | null = null;
-        let p1Index = -1;
-        let p2Index = -1;
-        let c1Index = -1;
-        let c2Index = -1;
-
-        for (let pi = 0; pi < players.length; pi++) {
-          const ci1 = players[pi].cards.findIndex(c => c.id === id1);
-          if (ci1 !== -1) {
-            card1 = players[pi].cards[ci1];
-            p1Index = pi;
-            c1Index = ci1;
-          }
-          const ci2 = players[pi].cards.findIndex(c => c.id === id2);
-          if (ci2 !== -1) {
-            card2 = players[pi].cards[ci2];
-            p2Index = pi;
-            c2Index = ci2;
-          }
-        }
-
-        if (card1 && card2 && p1Index !== -1 && p2Index !== -1) {
-          const newP1Cards = [...players[p1Index].cards];
-          const newP2Cards = [...players[p2Index].cards];
-
-          if (p1Index === p2Index) {
-            [newP1Cards[c1Index], newP1Cards[c2Index]] = [newP1Cards[c2Index], newP1Cards[c1Index]];
-            players[p1Index] = { ...players[p1Index], cards: newP1Cards };
-          } else {
-            newP1Cards[c1Index] = card2;
-            newP2Cards[c2Index] = card1;
-            players[p1Index] = { ...players[p1Index], cards: newP1Cards };
-            players[p2Index] = { ...players[p2Index], cards: newP2Cards };
-          }
-        }
+    const [id1, id2] = swapPair;
+    let card1: Card | null = null;
+    let card2: Card | null = null;
+    let p1Index = -1;
+    let p2Index = -1;
+    let c1Index = -1;
+    let c2Index = -1;
+    for (let pi = 0; pi < players.length; pi++) {
+      const ci1 = players[pi].cards.findIndex(c => c.id === id1);
+      if (ci1 !== -1) { card1 = players[pi].cards[ci1]; p1Index = pi; c1Index = ci1; }
+      const ci2 = players[pi].cards.findIndex(c => c.id === id2);
+      if (ci2 !== -1) { card2 = players[pi].cards[ci2]; p2Index = pi; c2Index = ci2; }
+    }
+    if (card1 && card2 && p1Index !== -1 && p2Index !== -1) {
+      const newP1Cards = [...players[p1Index].cards];
+      const newP2Cards = [...players[p2Index].cards];
+      if (p1Index === p2Index) {
+        [newP1Cards[c1Index], newP1Cards[c2Index]] = [newP1Cards[c2Index], newP1Cards[c1Index]];
+        players[p1Index] = { ...players[p1Index], cards: newP1Cards };
+      } else {
+        newP1Cards[c1Index] = card2;
+        newP2Cards[c2Index] = card1;
+        players[p1Index] = { ...players[p1Index], cards: newP1Cards };
+        players[p2Index] = { ...players[p2Index], cards: newP2Cards };
       }
     }
-
-    return {
-      ...state,
-      players,
-      turnPhase: 'end_turn',
-      effectType: null,
-      effectStep: null,
-      selectedCards: [],
-    };
+    return { ...state, players, turnPhase: 'end_turn', effectType: null, effectStep: null, selectedCards: [], effectPreviewCardIds: [] };
   },
 
   /**
    * Declines or skips an effect.
    */
   declineEffect: (state: EngineState): EngineState => {
-    return {
-      ...state,
-      turnPhase: 'end_turn',
-      effectType: null,
-      effectStep: null,
-      selectedCards: [],
-    };
+    return { ...state, turnPhase: 'end_turn', effectType: null, effectStep: null, selectedCards: [], effectPreviewCardIds: [] };
   },
 
   /**

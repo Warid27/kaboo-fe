@@ -133,6 +133,8 @@ export interface TapState {
   swapTargets: number[];
   swapsRemaining: number;
   discarderIndex?: number;
+  windowId?: string;
+  tapperIndex?: number;
 }
 
 // ── Game State ──

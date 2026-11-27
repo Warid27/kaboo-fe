@@ -1,20 +1,21 @@
 'use client';
 
+import { useRouter } from 'next/navigation';
 import { useOfflineStore } from '@/store/offlineStore';
 import { ScoringView } from './ScoringView';
 
 export function OfflineScoringScreen() {
+  const router = useRouter();
   const { 
     players, 
     kabooCallerIndex, 
     nextRound,
     resetStore,
     roundNumber,
-    settings,
-    gamePhase
+    settings
   } = useOfflineStore();
 
-  const matchOver = gamePhase === 'reveal';
+  const matchOver = players.some(player => player.totalScore >= Number(settings.targetScore));
 
   const handlePlayAgain = () => {
     if (matchOver) {
@@ -29,7 +30,7 @@ export function OfflineScoringScreen() {
       players={players}
       kabooCallerIndex={kabooCallerIndex}
       onPlayAgain={handlePlayAgain}
-      onBackToLobby={resetStore}
+      onBackToLobby={() => { resetStore(); router.push('/'); }}
       matchOver={matchOver}
       roundNumber={roundNumber}
       settings={settings}

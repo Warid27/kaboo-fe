@@ -52,33 +52,31 @@ export function EffectOverlay({
     instruction = `Select 2 cards to swap blindly. (${selectedCards.length}/2)`;
     canConfirm = selectedCards.length >= 2;
   } else if (effectType === 'semi_blind_swap') {
+    // Queen (legacy ANY): preview any card, swap it with any other card.
+    const allIds = new Set(players.flatMap((p) => p.cards.map((c) => c.id)));
+    const previewId = effectPreviewCardIds[0];
+    const selectedId = selectedCards[0];
+    const pairValid = effectPreviewCardIds.length === 1 && selectedCards.length === 1
+      && previewId !== selectedId && allIds.has(previewId) && allIds.has(selectedId);
     if (effectStep === 'select') {
-      instruction = "Select an opponent's card to reveal.";
+      instruction = 'Select any card on the table to reveal.';
     } else if (effectStep === 'preview') {
       instruction = selectedCards.length > 0
         ? 'Ready to swap! Confirm or skip.'
-        : 'Card revealed! Select one of your cards to swap with, or skip.';
-      canConfirm = selectedCards.length >= 1;
+        : 'Card revealed! Select any other card to swap with, or skip.';
+      canConfirm = pairValid;
     }
   } else if (effectType === 'full_vision_swap') {
+    // King (legacy ANY): look at any two distinct cards, then swap or skip.
+    const allIds = new Set(players.flatMap((p) => p.cards.map((c) => c.id)));
+    const pairIds = effectPreviewCardIds;
+    const pairValid = effectStep === 'preview' && pairIds.length === 2 && pairIds[0] !== pairIds[1]
+      && pairIds.every((id) => allIds.has(id));
     if (effectStep === 'select') {
-      // Validate selection state for guidance
-      const ownCardIds = new Set(players[0]?.cards.map((c) => c.id) ?? []);
-      const hasOwn = selectedCards.some((id) => ownCardIds.has(id));
-      const hasOpponent = selectedCards.some((id) => !ownCardIds.has(id));
-
-      if (selectedCards.length === 1) {
-        instruction = hasOwn
-          ? "Now select an opponent's card to reveal. (1/2)"
-          : 'Now select one of your cards to reveal. (1/2)';
-      } else if (selectedCards.length === 2 && (!hasOwn || !hasOpponent)) {
-        instruction = 'Pick one of YOUR cards and one OPPONENT card. (1 own + 1 opponent)';
-      } else {
-        instruction = 'Select one of your cards and one opponent card to reveal. (0/2)';
-      }
+      instruction = `Select 2 cards to reveal. (${selectedCards.length}/2)`;
     } else if (effectStep === 'preview') {
-      instruction = 'Cards revealed! Swap them, or skip?';
-      canConfirm = true;
+      instruction = pairValid ? 'Cards revealed! Swap them, or skip?' : 'Invalid selection — pick two cards on the table.';
+      canConfirm = pairValid;
     }
   }
 

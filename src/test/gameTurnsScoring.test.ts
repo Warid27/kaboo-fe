@@ -88,7 +88,28 @@ describe('Game Turns & Scoring', () => {
   });
 
   describe('Card Selection', () => {
+    function setupActionSelection() {
+      // Real valid action: human (index 0) in action phase with real hand cards.
+      // selectCard toggles own-hand selection in action phase (Matt's pairs path).
+      useOfflineStore.setState({
+        gamePhase: 'playing',
+        turnPhase: 'action',
+        currentPlayerIndex: 0,
+        players: [
+          { id: 'p0', name: 'You', avatarColor: '', cards: [
+            { id: 'card-1', rank: '2', suit: 'hearts', faceUp: false },
+            { id: 'card-2', rank: '3', suit: 'hearts', faceUp: false },
+          ], isHost: true, isReady: true, score: 0, totalScore: 0 },
+          { id: 'p1', name: 'Bot', avatarColor: '', cards: [
+            { id: 'card-3', rank: '4', suit: 'hearts', faceUp: false },
+          ], isHost: false, isReady: true, score: 0, totalScore: 0 },
+        ],
+        selectedCards: [],
+      });
+    }
+
     it('should toggle card selection', () => {
+      setupActionSelection();
       const store = useOfflineStore.getState();
       store.selectCard('card-1');
       let state = useOfflineStore.getState();
@@ -100,6 +121,7 @@ describe('Game Turns & Scoring', () => {
     });
 
     it('should clear selection', () => {
+      setupActionSelection();
       const store = useOfflineStore.getState();
       store.selectCard('card-1');
       store.selectCard('card-2');

@@ -61,7 +61,8 @@ export function PlayerDocs() {
                 ['7, 8', 'Peek Own', 'Look at one of your own hidden cards'],
                 ['9, 10', 'Peek Opponent', 'Look at one of an opponent&apos;s cards'],
                 ['Jack (J)', 'Blind Swap', 'Swap one of your cards with an opponent&apos;s card without looking'],
-                ['Queen (Q)', 'Semi-Blind Swap', 'See one of your cards first, then optionally swap it with an opponent&apos;s card'],
+                ['Queen (Q)', 'Semi-Blind Swap', 'Reveal any card on the table first, then optionally swap it with any other card on the table'],
+                ['King (K)', 'Full Vision Swap', 'Look at any two cards on the table, then decide whether to swap them'],
               ]}
             />
           </div>

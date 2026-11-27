@@ -235,7 +235,7 @@ export function GameBoardLayout({
                 (
                   effectType === 'peek_opponent' ||
                   effectType === 'blind_swap' ||
-                  (effectType === 'semi_blind_swap' && effectStep === 'select') ||
+                  (effectType === 'semi_blind_swap') ||
                   (effectType === 'full_vision_swap' && effectStep === 'select')
                 )) ||
                 tapState?.phase === 'selecting'
@@ -257,13 +257,13 @@ export function GameBoardLayout({
           >
             <DrawPile
               cardsRemaining={drawPile.length}
-              isHighlighted={isPlayerTurn && turnPhase === 'draw' && gamePhase === 'playing'}
+              isHighlighted={isPlayerTurn && turnPhase === 'draw' && (gamePhase === 'playing' || (isOffline && gamePhase === 'kaboo_final' && !showKabooAnnouncement))}
               onClick={onDrawClick}
             />
             <DiscardPile 
                 cards={discardPile} 
                 onClick={onDrawFromDiscard}
-                isHighlighted={isPlayerTurn && turnPhase === 'draw' && gamePhase === 'playing'}
+                isHighlighted={isPlayerTurn && turnPhase === 'draw' && (gamePhase === 'playing' || (isOffline && gamePhase === 'kaboo_final' && !showKabooAnnouncement))}
             />
           </div>
 
@@ -317,7 +317,7 @@ export function GameBoardLayout({
                 (isPlayerTurn && turnPhase === 'action') ||
                 (isPlayerTurn && turnPhase === 'effect' && effectType === 'peek_own') ||
                 (isPlayerTurn && turnPhase === 'effect' && effectType === 'blind_swap') ||
-                (isPlayerTurn && turnPhase === 'effect' && effectType === 'semi_blind_swap' && effectStep === 'preview') ||
+                (isPlayerTurn && turnPhase === 'effect' && (effectType === 'semi_blind_swap' || effectType === 'full_vision_swap' || effectType === 'blind_swap')) ||
                 (isPlayerTurn && turnPhase === 'effect' && effectType === 'full_vision_swap' && effectStep === 'select') ||
                 tapState?.phase === 'selecting' ||
                 tapState?.phase === 'swapping'

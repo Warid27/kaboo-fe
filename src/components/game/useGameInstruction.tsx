@@ -146,11 +146,11 @@ export function getInstruction(state: InstructionState): GameInstruction | null 
             id: 'semi-blind-swap-select',
             content: (
               <span className="flex items-center justify-center gap-1.5">
-                Select an opponent&apos;s card to reveal <ScanEye className="h-4 w-4" />
+                Select any card to reveal <ScanEye className="h-4 w-4" />
               </span>
             ),
           }
-        : { id: 'semi-blind-swap-action', content: 'Select your card to swap with, or skip' };
+        : { id: 'semi-blind-swap-action', content: 'Select any other card to swap with, or skip' };
     }
     if (effectType === 'full_vision_swap') {
       return effectStep === 'select'

@@ -2,7 +2,6 @@
 
 import { useState } from 'react';
 import { motion } from 'framer-motion';
-import Link from 'next/link';
 import { ArrowLeft, BookOpen, Code2 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { PlayerDocs } from './PlayerDocs';
@@ -23,13 +22,13 @@ export function DocsLayout() {
       {/* Header */}
       <header className="sticky top-0 z-30 border-b border-border bg-background/80 backdrop-blur-md">
         <div className="mx-auto flex max-w-4xl items-center gap-4 px-4 py-3">
-          <Link
+          <a
             href="/"
             className="flex items-center gap-1.5 rounded-lg px-2 py-1 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
           >
             <ArrowLeft className="h-4 w-4" />
             <span className="font-body text-sm font-semibold">Back</span>
-          </Link>
+          </a>
 
           <div className="flex items-center gap-2">
             <span className="font-display text-lg font-bold text-gradient-primary">KABOO</span>

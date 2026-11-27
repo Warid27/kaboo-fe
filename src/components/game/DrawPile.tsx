@@ -26,7 +26,7 @@ export function DrawPile({ cardsRemaining, isHighlighted, onClick }: DrawPilePro
   const stackOffsets = Array.from({ length: visualStackSize }, (_, i) => i);
 
   return (
-    <div className="relative h-32 w-22" style={{ perspective: '1200px' }}>
+    <div className="relative h-32 w-20 shrink-0" style={{ perspective: '1200px' }}>
       <motion.div
         data-card-anchor="draw-pile"
         initial={{ rotateX: 30, rotateZ: -12, rotateY: 4 }}

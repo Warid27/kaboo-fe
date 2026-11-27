@@ -37,41 +37,43 @@ export function TapWindow({
       {tapState.phase === 'window' && (
         <motion.div
           key="tap-window"
-          initial={{ opacity: 0, scale: 2, x: '-50%' }}
-          animate={{ opacity: 1, scale: 1, x: '-50%' }}
-          exit={{ opacity: 0, scale: 0.5, x: '-50%' }}
+          initial={{ opacity: 0, scale: 2 }}
+          animate={{ opacity: 1, scale: 1 }}
+          exit={{ opacity: 0, scale: 0.5 }}
           transition={{ type: 'spring', stiffness: 500, damping: 25 }}
-          className="fixed bottom-1/3 left-1/2 z-50 flex flex-col items-center gap-2"
+          className="pointer-events-none fixed right-2 top-12 z-50 flex w-[calc(100%-1rem)] max-w-xs -translate-x-0 flex-col items-stretch gap-2 sm:right-4 sm:top-14 sm:max-w-sm"
         >
-          <motion.button
-            onClick={onActivateTap}
-            animate={{
-              scale: [1, 1.1, 1],
-              boxShadow: [
-                '0 0 10px hsl(330 80% 58% / 0.3)',
-                '0 0 30px hsl(330 80% 58% / 0.6)',
-                '0 0 10px hsl(330 80% 58% / 0.3)',
-              ],
-            }}
-            transition={{ duration: 0.6, repeat: Infinity }}
-            className="rounded-2xl gradient-accent px-8 py-4 font-display text-2xl font-bold text-accent-foreground flex items-center gap-3"
-          >
-            TAP! <Hand className="h-8 w-8" /> <KeyHint action="tap" />
-          </motion.button>
-          {topDiscard && (
-            <div className="flex items-center gap-1 rounded-full bg-card/90 px-3 py-1 backdrop-blur-sm border border-border/30">
-              <span className="font-body text-xs text-muted-foreground">Match:</span>
-              <span
-                className={cn(
-                  'font-display text-sm font-bold flex items-center gap-1',
-                  topIsRed ? 'text-[hsl(var(--suit-red))]' : 'text-foreground',
-                )}
-              >
-                {topDiscard.rank}
-                <SuitIcon suit={topDiscard.suit} className="h-3.5 w-3.5" />
-              </span>
-            </div>
-          )}
+          <div className="pointer-events-auto flex flex-col items-center gap-2">
+            <motion.button
+              onClick={onActivateTap}
+              animate={{
+                scale: [1, 1.1, 1],
+                boxShadow: [
+                  '0 0 10px hsl(330 80% 58% / 0.3)',
+                  '0 0 30px hsl(330 80% 58% / 0.6)',
+                  '0 0 10px hsl(330 80% 58% / 0.3)',
+                ],
+              }}
+              transition={{ duration: 0.6, repeat: Infinity }}
+              className="rounded-2xl gradient-accent px-8 py-4 font-display text-2xl font-bold text-accent-foreground flex items-center gap-3"
+            >
+              TAP! <Hand className="h-8 w-8" /> <KeyHint action="tap" />
+            </motion.button>
+            {topDiscard && (
+              <div className="flex items-center gap-1 rounded-full bg-card/90 px-3 py-1 backdrop-blur-sm border border-border/30">
+                <span className="font-body text-xs text-muted-foreground">Match:</span>
+                <span
+                  className={cn(
+                    'font-display text-sm font-bold flex items-center gap-1',
+                    topIsRed ? 'text-[hsl(var(--suit-red))]' : 'text-foreground',
+                  )}
+                >
+                  {topDiscard.rank}
+                  <SuitIcon suit={topDiscard.suit} className="h-3.5 w-3.5" />
+                </span>
+              </div>
+            )}
+          </div>
         </motion.div>
       )}
 
@@ -79,12 +81,12 @@ export function TapWindow({
       {tapState.phase === 'selecting' && (
         <motion.div
           key="tap-selecting"
-          initial={{ opacity: 0, y: 20, x: '-50%' }}
-          animate={{ opacity: 1, y: 0, x: '-50%' }}
-          exit={{ opacity: 0, y: 20, x: '-50%' }}
-          className="fixed bottom-36 left-1/2 z-50 flex flex-col items-center gap-2"
+          initial={{ opacity: 0, y: 20 }}
+          animate={{ opacity: 1, y: 0 }}
+          exit={{ opacity: 0, y: 20 }}
+          className="pointer-events-none fixed right-2 top-12 z-50 flex w-[calc(100%-1rem)] max-w-xs -translate-x-0 flex-col items-stretch gap-2 sm:right-4 sm:top-14 sm:max-w-sm"
         >
-          <div className="rounded-xl bg-card/95 backdrop-blur-sm border border-border/30 px-6 py-3 text-center shadow-lg">
+          <div className="pointer-events-auto w-full rounded-xl bg-card/95 backdrop-blur-sm border border-border/30 px-4 py-3 text-center shadow-lg sm:px-6">
             <p className="font-display text-sm font-bold text-foreground flex items-center justify-center gap-1">
               Tap cards matching{' '}
               <span className={cn('flex items-center gap-0.5', topIsRed ? 'text-[hsl(var(--suit-red))]' : '')}>
@@ -96,7 +98,7 @@ export function TapWindow({
               {tapState.selectedCardIds.length} card(s) selected — from any player
             </p>
           </div>
-          <div className="flex gap-2">
+          <div className="pointer-events-auto flex w-full flex-col gap-2 sm:w-auto sm:flex-row sm:gap-2">
             <Button
               onClick={onConfirmTapDiscard}
               disabled={tapState.selectedCardIds.length === 0}
@@ -119,12 +121,12 @@ export function TapWindow({
       {tapState.phase === 'swapping' && (
         <motion.div
           key="tap-swapping"
-          initial={{ opacity: 0, y: 20, x: '-50%' }}
-          animate={{ opacity: 1, y: 0, x: '-50%' }}
-          exit={{ opacity: 0, y: 20, x: '-50%' }}
-          className="fixed bottom-36 left-1/2 z-50 flex flex-col items-center gap-2"
+          initial={{ opacity: 0, y: 20 }}
+          animate={{ opacity: 1, y: 0 }}
+          exit={{ opacity: 0, y: 20 }}
+          className="pointer-events-none fixed right-2 top-12 z-50 flex w-[calc(100%-1rem)] max-w-xs -translate-x-0 flex-col items-stretch gap-2 sm:right-4 sm:top-14 sm:max-w-sm"
         >
-          <div className="rounded-xl bg-card/95 backdrop-blur-sm border border-border/30 px-6 py-3 text-center shadow-lg">
+          <div className="pointer-events-auto w-full rounded-xl bg-card/95 backdrop-blur-sm border border-border/30 px-4 py-3 text-center shadow-lg sm:px-6">
             <p className="font-display text-sm font-bold text-foreground flex items-center justify-center gap-2">
               <RefreshCw className="h-4 w-4" /> Swap Privilege!
             </p>
@@ -136,13 +138,15 @@ export function TapWindow({
               hand ({tapState.swapsRemaining} left)
             </p>
           </div>
-          <Button
-            onClick={onSkipTapSwap}
-            variant="outline"
-            className="rounded-xl font-display text-sm font-bold"
-          >
-            Skip Swaps <KeyHint action="skip" />
-          </Button>
+          <div className="pointer-events-auto flex w-full flex-col gap-2 sm:w-auto">
+            <Button
+              onClick={onSkipTapSwap}
+              variant="outline"
+              className="w-full rounded-xl font-display text-sm font-bold sm:w-auto"
+            >
+              Skip Swaps <KeyHint action="skip" />
+            </Button>
+          </div>
         </motion.div>
       )}
     </AnimatePresence>

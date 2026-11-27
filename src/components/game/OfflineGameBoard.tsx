@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useRef, useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { GameBoardLayout } from './GameBoardLayout';
 import { useKeyboardShortcuts } from '@/hooks/useKeyboardShortcuts';
 import { useOfflineGame } from '@/hooks/useOfflineGame';
@@ -35,13 +35,17 @@ export function OfflineGameBoard() {
     drawFromDiscard,
     swapCard,
     discardHeldCard,
+    discardPair,
+    expireTurn,
     callKaboo,
     endTurn,
     resetStore,
     peekCard,
-    resolveEffect,
     readyToPlay,
     activateTap,
+    tapSelectCard,
+    tapSwapCard,
+    selectCard,
     confirmTapDiscard,
     skipTapSwap,
     finalizeTap,
@@ -54,49 +58,58 @@ export function OfflineGameBoard() {
   useKeyboardShortcuts('offline');
 
   // Turn timer countdown
-  const [turnTimeRemaining, setTurnTimeRemaining] = useState(30);
-  const timerRef = useRef<ReturnType<typeof setInterval>>();
+  const duration = parseInt(settings.turnTimer) || 30;
+  const timerKey = `${roundNumber}:${store.turnNumber}:${currentPlayerIndex}:${gamePhase}:${turnPhase}:${duration}`;
+  const [timer, setTimer] = useState({ key: timerKey, remaining: duration });
+  const turnTimeRemaining = timer.key === timerKey ? timer.remaining : duration;
+  const timerActive = currentPlayerIndex === 0 && (gamePhase === 'playing' || gamePhase === 'kaboo_final') && ['draw', 'action', 'end_turn'].includes(turnPhase) && !tapState && !isPaused && !showKabooAnnouncement;
 
   useEffect(() => {
-    setTurnTimeRemaining(parseInt(settings.turnTimer) || 30);
-  }, [currentPlayerIndex, turnPhase]);
-
-  useEffect(() => {
-    if (currentPlayerIndex === 0 && (gamePhase === 'playing' || gamePhase === 'kaboo_final') && turnPhase !== 'effect' && !tapState && !isPaused) {
-      timerRef.current = setInterval(() => {
-        setTurnTimeRemaining(prev => Math.max(0, prev - 1));
-      }, 1000);
-    }
-    return () => {
-      if (timerRef.current) clearInterval(timerRef.current);
-    };
-  }, [currentPlayerIndex, gamePhase, turnPhase, tapState, isPaused]);
+    if (timer.key !== timerKey) { setTimer({ key: timerKey, remaining: duration }); return; }
+    if (!timerActive) return;
+    if (timer.remaining === 0) { expireTurn(); return; }
+    const id = setTimeout(() => setTimer(prev => ({ ...prev, remaining: Math.max(0, prev.remaining - 1) })), 1000);
+    return () => clearTimeout(id);
+  }, [timer, timerKey, duration, timerActive, expireTurn]);
 
   const handlePlayerCardClick = (cardId: string) => {
+    if (tapState?.phase === 'selecting') {
+      tapSelectCard(cardId);
+      return;
+    }
+    if (tapState?.phase === 'swapping') {
+      tapSwapCard(cardId);
+      return;
+    }
     if (gamePhase === 'initial_look') {
       peekCard(cardId);
     } else if (turnPhase === 'action' && currentPlayerIndex === 0) {
-      swapCard(cardId);
-    } else if (turnPhase === 'effect' && currentPlayerIndex === 0 && effectType === 'peek_own') {
-      resolveEffect(cardId);
+      if (settings.mattsPairsRule) selectCard(cardId);
+      else swapCard(cardId);
+    } else if (turnPhase === 'effect' && currentPlayerIndex === 0 && effectType && effectType !== 'peek_opponent') {
+      selectCard(cardId);
     }
   };
 
   const handleOpponentCardClick = (cardId: string) => {
+    if (tapState?.phase === 'selecting') {
+      tapSelectCard(cardId);
+      return;
+    }
     if (turnPhase === 'effect' && currentPlayerIndex === 0 && 
        (effectType === 'peek_opponent' || effectType === 'blind_swap' || effectType === 'semi_blind_swap' || effectType === 'full_vision_swap')) {
-      resolveEffect(cardId);
+      selectCard(cardId);
     }
   };
 
   const handleDrawClick = () => {
-    if (currentPlayerIndex === 0 && turnPhase === 'draw' && gamePhase === 'playing') {
+    if (currentPlayerIndex === 0 && turnPhase === 'draw' && !showKabooAnnouncement && (gamePhase === 'playing' || gamePhase === 'kaboo_final')) {
       drawCard();
     }
   };
 
   const handleDrawFromDiscard = () => {
-    if (currentPlayerIndex === 0 && turnPhase === 'draw' && gamePhase === 'playing') {
+    if (currentPlayerIndex === 0 && turnPhase === 'draw' && !showKabooAnnouncement && (gamePhase === 'playing' || gamePhase === 'kaboo_final')) {
       drawFromDiscard();
     }
   };
@@ -154,7 +167,7 @@ export function OfflineGameBoard() {
       onCallKaboo={callKaboo}
       onSwapCard={swapCard}
       onDiscardHeldCard={discardHeldCard}
-      onDiscardPair={() => {}}
+      onDiscardPair={discardPair}
       onEndTurn={handleEndTurn}
       onReady={readyToPlay}
       onLeaveGame={handleLeaveGame}

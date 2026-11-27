@@ -20,7 +20,7 @@ type KeyboardActions = {
   tapSelectCard?: (cardId: string) => void;
   tapSwapCard?: (cardId: string) => void;
   peekCard?: (cardId: string) => void;
-  resolveEffect?: (cardId: string) => void;
+  selectCard?: (cardId: string) => void;
 };
 
 export function useKeyboardShortcuts(mode: 'online' | 'offline' = 'online') {
@@ -84,7 +84,7 @@ export function useKeyboardShortcuts(mode: 'online' | 'offline' = 'online') {
 
       switch (action) {
         case 'draw':
-          if (isPlayerTurn && turnPhase === 'draw' && gamePhase === 'playing') {
+          if (isPlayerTurn && turnPhase === 'draw' && (gamePhase === 'playing' || (mode === 'offline' && gamePhase === 'kaboo_final')) && !(mode === 'offline' && useOfflineStore.getState().showKabooAnnouncement)) {
             e.preventDefault();
             if (!playOnlineMove({ type: 'DRAW_FROM_DECK' })) {
               actions.drawCard?.();
@@ -190,7 +190,8 @@ export function useKeyboardShortcuts(mode: 'online' | 'offline' = 'online') {
           } else if (isPlayerTurn && turnPhase === 'action') {
             e.preventDefault();
             if (mode === 'offline') {
-              actions.swapCard?.(card.id);
+              if (useOfflineStore.getState().settings.mattsPairsRule) actions.selectCard?.(card.id);
+              else actions.swapCard?.(card.id);
             } else {
               // In online mode, selecting a card usually means preparing for a swap or action
               // For now, we'll just use the same logic as OnlineGameBoard
@@ -206,7 +207,7 @@ export function useKeyboardShortcuts(mode: 'online' | 'offline' = 'online') {
                 playOnlineMove({ type: 'PEEK_OWN', cardIndex: idx });
               }
             } else {
-              actions.resolveEffect?.(card.id);
+              if (useOfflineStore.getState().effectType !== 'peek_opponent') actions.selectCard?.(card.id);
             }
           }
           break;

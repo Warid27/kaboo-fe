@@ -46,6 +46,8 @@ export interface OfflineStore extends OfflineState {
   drawFromDiscard: () => void;
   swapCard: (cardId: string) => void;
   discardHeldCard: () => void;
+  discardPair: (firstId: string, secondId: string) => void;
+  expireTurn: () => void;
   callKaboo: () => void;
   revealAllCards: () => void;
   endTurn: () => void;
@@ -110,6 +112,8 @@ const INITIAL_OFFLINE_STATE: OfflineState = {
   botTurnInFlightFor: null,
 };
 
+let tapWindowSequence = 0;
+
 export const useOfflineStore = create<OfflineStore>()(
   persist(
     (set, get) => ({
@@ -165,13 +169,21 @@ export const useOfflineStore = create<OfflineStore>()(
         const { players, settings, roundNumber } = get();
         const nextRoundNum = roundNumber + 1;
         const newState = GameEngine.initGame(players, settings, nextRoundNum);
-        set({ 
-          ...newState, 
+        set({
+          ...newState,
+          screen: 'game',
           gamePhase: 'initial_look',
           turnLog: [],
           initialLooksRemaining: 2,
           peekedCards: [],
           selectedCards: [],
+          botMemories: Object.fromEntries(players.slice(1).map(bot => [bot.id, createBotMemory()])),
+          botTurnInFlightFor: null,
+          tapState: null,
+          isActionLocked: false,
+          showEffectOverlay: false,
+          showKabooAnnouncement: false,
+          isPaused: false,
         });
       },
 
@@ -190,33 +202,51 @@ export const useOfflineStore = create<OfflineStore>()(
       },
 
       selectCard: (cardId) => {
-        const { effectType, effectStep, selectedCards } = get();
-
+        const { effectType, effectStep, selectedCards, effectPreviewCardIds, turnPhase, players, currentPlayerIndex } = get();
+        if (turnPhase === 'action') {
+          if (currentPlayerIndex !== 0 || !players[0]?.cards.some(c => c.id === cardId)) return;
+          set({ selectedCards: selectedCards.includes(cardId) ? selectedCards.filter(id => id !== cardId) : [...selectedCards.slice(-1), cardId] });
+          return;
+        }
+        if (turnPhase !== 'effect' || !effectType) return;
+        const ownerIndex = players.findIndex(p => p.cards.some(c => c.id === cardId));
+        if (ownerIndex < 0) return;
         if (effectType === 'peek_own' || effectType === 'peek_opponent') {
           get().resolveEffect(cardId);
           return;
         }
-
-        if (effectType === 'full_vision_swap' && effectStep === 'select') {
-          const current = selectedCards;
-          if (current.includes(cardId)) {
-            set({ selectedCards: current.filter((id) => id !== cardId) });
-          } else if (current.length < 2) {
-            const updated = [...current, cardId];
-            if (updated.length >= 2) {
-              set({
-                selectedCards: updated,
-                effectPreviewCardIds: [...updated],
-                effectStep: 'preview',
-              });
-            } else {
-              set({ selectedCards: updated });
-            }
+        if (effectType === 'semi_blind_swap') {
+          // Queen (legacy ANY, per effectActions.ts): preview ANY card, then select ANY other card.
+          if (effectStep === 'select') {
+            set({ effectPreviewCardIds: [cardId], effectStep: 'preview', selectedCards: [] });
+            return;
+          }
+          if (effectStep === 'preview') {
+            if (cardId === effectPreviewCardIds[0]) return;
+            set({ selectedCards: selectedCards.includes(cardId) ? [] : [cardId] });
+            return;
           }
           return;
         }
-
-        if (effectType === 'blind_swap' || effectType === 'semi_blind_swap' || effectType === 'full_vision_swap') {
+        if (effectType === 'full_vision_swap') {
+          // King (legacy ANY): any two distinct cards; preview ids are source of truth.
+          if (effectStep !== 'select') return;
+          const current = selectedCards;
+          if (current.includes(cardId)) {
+            const next = current.filter((id) => id !== cardId);
+            set({ selectedCards: next, effectPreviewCardIds: [], effectStep: 'select' });
+            return;
+          }
+          if (current.length >= 2) return;
+          const updated = [...current, cardId];
+          if (updated.length >= 2) {
+            set({ selectedCards: updated, effectPreviewCardIds: [...updated], effectStep: 'preview' });
+          } else {
+            set({ selectedCards: updated });
+          }
+          return;
+        }
+        if (effectType === 'blind_swap') {
           const current = selectedCards;
           if (current.includes(cardId)) {
             set({ selectedCards: current.filter((id) => id !== cardId) });
@@ -225,7 +255,6 @@ export const useOfflineStore = create<OfflineStore>()(
           }
           return;
         }
-
         const current = selectedCards;
         if (current.includes(cardId)) {
           set({ selectedCards: current.filter((id) => id !== cardId) });
@@ -240,20 +269,32 @@ export const useOfflineStore = create<OfflineStore>()(
 
       confirmEffect: () => {
         const prevState = get();
+        const findOwner = (cardId: string) => prevState.players.findIndex(p => p.cards.some(c => c.id === cardId));
+        const effectType = prevState.effectType;
+        const valid =
+          effectType === 'blind_swap'
+            ? prevState.selectedCards.length === 2 && prevState.selectedCards[0] !== prevState.selectedCards[1] && findOwner(prevState.selectedCards[0]) >= 0 && findOwner(prevState.selectedCards[1]) >= 0
+            : effectType === 'semi_blind_swap'
+              ? prevState.effectStep === 'preview' && prevState.effectPreviewCardIds.length === 1 && prevState.selectedCards.length === 1 && prevState.effectPreviewCardIds[0] !== prevState.selectedCards[0] && findOwner(prevState.effectPreviewCardIds[0]) >= 0 && findOwner(prevState.selectedCards[0]) >= 0
+              : effectType === 'full_vision_swap'
+                ? prevState.effectStep === 'preview' && prevState.effectPreviewCardIds.length === 2 && prevState.effectPreviewCardIds[0] !== prevState.effectPreviewCardIds[1] && findOwner(prevState.effectPreviewCardIds[0]) >= 0 && findOwner(prevState.effectPreviewCardIds[1]) >= 0
+                : false;
+        if (!valid) return;
+        const swapPair = effectType === 'semi_blind_swap' ? [prevState.effectPreviewCardIds[0], prevState.selectedCards[0]] : effectType === 'full_vision_swap' ? [...prevState.effectPreviewCardIds] : [...prevState.selectedCards];
         const engineState = GameEngine.confirmEffect(prevState);
+        if (engineState === prevState) return;
         const newState: OfflineState = {
           ...prevState,
           ...engineState,
+          selectedCards: [],
+          effectPreviewCardIds: [],
           showEffectOverlay: engineState.effectType ? true : false,
         };
-
         set(newState);
         get().openTapWindow(prevState.currentPlayerIndex);
-
-        if (prevState.effectType === 'blind_swap' && prevState.selectedCards.length >= 2) {
-          const [cardId1, cardId2] = prevState.selectedCards;
+        if (effectType === 'blind_swap' || effectType === 'semi_blind_swap' || effectType === 'full_vision_swap') {
+          const [cardId1, cardId2] = swapPair;
           const updatedMemories = { ...prevState.botMemories };
-
           Object.keys(updatedMemories).forEach((botId) => {
             let memory = updatedMemories[botId];
             if (!memory) return;
@@ -261,7 +302,6 @@ export const useOfflineStore = create<OfflineStore>()(
             memory = botForgetCard(memory, cardId2);
             updatedMemories[botId] = memory;
           });
-
           set({ botMemories: updatedMemories });
         }
       },
@@ -307,13 +347,43 @@ export const useOfflineStore = create<OfflineStore>()(
         set(newState);
       },
 
+      discardPair: (firstId, secondId) => {
+        const state = get();
+        if (!state.settings.mattsPairsRule || state.currentPlayerIndex !== 0 || state.turnPhase !== 'action' || !state.heldCard || firstId === secondId || state.isPaused || state.isActionLocked) return;
+        const hand = state.players[0]?.cards ?? [];
+        const first = hand.find(c => c.id === firstId);
+        const second = hand.find(c => c.id === secondId);
+        if (!first || !second || first.rank !== second.rank) return;
+        set({
+          players: state.players.map((p, i) => i === 0 ? { ...p, cards: p.cards.filter(c => c.id !== firstId && c.id !== secondId) } : p),
+          discardPile: [...state.discardPile, { ...first, faceUp: true }, { ...second, faceUp: true }],
+          selectedCards: [],
+          peekedCards: state.peekedCards.filter(id => id !== firstId && id !== secondId),
+        });
+      },
+
+      expireTurn: () => {
+        const state = get();
+        if (state.currentPlayerIndex !== 0 || state.isPaused || state.isActionLocked || state.tapState || state.showKabooAnnouncement || !['playing', 'kaboo_final'].includes(state.gamePhase)) return;
+        if (state.turnPhase === 'end_turn') { state.endTurn(); return; }
+        if (state.turnPhase === 'draw') {
+          if (state.drawPile.length) state.drawCard();
+          else if (state.discardPile.length) state.drawFromDiscard();
+          else { state.endTurn(); return; }
+        }
+        const next = get();
+        if (next.turnPhase === 'action' && next.heldCard) next.discardHeldCard();
+      },
+
       swapCard: (cardId) => {
         const { currentPlayerIndex } = get();
         const prevState = get();
-        const engineState = GameEngine.swapCard(prevState, currentPlayerIndex, cardId);
+        const engineState = GameEngine.swapCard(prevState, currentPlayerIndex, cardId, prevState.settings.useEffectCards);
+        if (engineState === prevState) return;
         const newState: OfflineState = {
           ...prevState,
           ...engineState,
+          selectedCards: [],
           showEffectOverlay: engineState.effectType ? true : false,
         };
 
@@ -327,10 +397,13 @@ export const useOfflineStore = create<OfflineStore>()(
       discardHeldCard: () => {
         const { currentPlayerIndex, isActionLocked } = get();
         if (isActionLocked) return;
-        const engineState = GameEngine.discardHeldCard(get());
+        const prevState = get();
+        const engineState = GameEngine.discardHeldCard(prevState, prevState.settings.useEffectCards);
+        if (engineState === prevState) return;
         const newState: OfflineState = {
           ...(get() as OfflineState),
           ...engineState,
+          selectedCards: [],
           showEffectOverlay: engineState.effectType ? true : false,
         };
 
@@ -430,14 +503,19 @@ export const useOfflineStore = create<OfflineStore>()(
       openTapWindow: (discarderIndex: number) => {
         const { discardPile, players, botMemories, turnNumber, settings } = get();
 
+        // Every window owns a unique identity captured by its timers.
+        // A stale callback checks the live tapState.windowId and no-ops
+        // instead of closing a newer window (or a duplicated window).
+        const windowId = String(++tapWindowSequence);
         set({
           turnPhase: 'tap_window',
-          tapState: { 
-            phase: 'window', 
-            selectedCardIds: [], 
-            swapTargets: [], 
+          tapState: {
+            phase: 'window',
+            selectedCardIds: [],
+            swapTargets: [],
             swapsRemaining: 0,
-            discarderIndex 
+            discarderIndex,
+            windowId,
           },
         });
 
@@ -452,9 +530,10 @@ export const useOfflineStore = create<OfflineStore>()(
                 if (cardIdToTap) {
                   const delay = getBotTapDelay(settings.botDifficulty);
                   setTimeout(() => {
+                    if (get().tapState?.windowId !== windowId) return;
                     const currentState = get();
                     if (currentState.tapState?.phase === 'window') {
-                      set((state) => ({ tapState: { ...state.tapState!, phase: 'selecting' } }));
+                      set((state) => ({ tapState: { ...state.tapState!, phase: 'selecting', tapperIndex: i } }));
                       get().tapSelectCard(cardIdToTap);
                       get().confirmTapDiscard();
                     }
@@ -464,23 +543,29 @@ export const useOfflineStore = create<OfflineStore>()(
             }
           });
         }
-        
-        // Auto-finalize covers 'window' (no tapper) and 'swapping' (bot
-        // tapped successfully and nobody swaps for it) — otherwise the
-        // bot's turn stalls in 'swapping' forever (final-round scoring never
-        // arrives). 'selecting' waits for the human's tap decision.
+
+        // Auto-finalize only closes 'window' (no tapper) and 'swapping'
+        // (bot tapped successfully and nobody swaps for it) — otherwise
+        // the bot's turn stalls in 'swapping' forever (final-round scoring
+        // never arrives). Never close a human's live selection/swap:
+        // 'selecting' always waits, and 'swapping' waits while the
+        // tapper is the human (index 0), whose swap privilege is
+        // driven by card clicks. Human 'window' still expires after 3s so
+        // an unattended TAP does not stall the human's own turn.
         setTimeout(() => {
+          if (get().tapState?.windowId !== windowId) return;
           const state = get();
-          if (state.tapState?.phase === 'window' || state.tapState?.phase === 'swapping') {
-            get().finalizeTap();
-          }
+          const phase = state.tapState?.phase;
+          if (phase !== 'window' && phase !== 'swapping') return;
+          if (phase === 'swapping' && state.tapState?.tapperIndex === 0) return;
+          get().finalizeTap();
         }, 3000);
       },
 
       activateTap: () => {
         const { tapState } = get();
         if (!tapState || tapState.phase !== 'window') return;
-        set({ tapState: { ...tapState, phase: 'selecting' } });
+        set({ tapState: { ...tapState, phase: 'selecting', tapperIndex: 0 } });
       },
 
       tapSelectCard: (cardId: string) => {
@@ -549,7 +634,7 @@ export const useOfflineStore = create<OfflineStore>()(
             set({
               players: updatedPlayers,
               discardPile: [...discardPile, ...discardedCards],
-              tapState: { phase: 'swapping', selectedCardIds: [], swapTargets, swapsRemaining: swapTargets.length, discarderIndex: tapState.discarderIndex },
+              tapState: { ...tapState, phase: 'swapping', selectedCardIds: [], swapTargets, swapsRemaining: swapTargets.length },
             });
           } else {
             set({ players: updatedPlayers, discardPile: [...discardPile, ...discardedCards] });
@@ -769,7 +854,8 @@ export const useOfflineStore = create<OfflineStore>()(
             return;
           }
 
-          // Swap effects: feed each chosen card through selectCard, then confirm.
+          // Bot applies ANY semantics regardless of currentPlayerIndex: selectCard already
+          // validates ANY valid card, so feed decision ids in order (Q: preview then target).
           for (const cardId of decision.targetCardIds) {
             get().selectCard(cardId);
           }

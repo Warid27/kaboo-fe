@@ -1,10 +1,12 @@
 'use client';
 
+import { useRouter } from 'next/navigation';
 import { useOfflineStore } from '@/store/offlineStore';
 import { createMockPlayers } from '@/store/helpers';
 import { LobbyView } from './LobbyView';
 
 export function OfflineLobbyScreen() {
+  const router = useRouter();
   const {
     players,
     settings,
@@ -33,7 +35,7 @@ export function OfflineLobbyScreen() {
       onStart={startOfflineGame}
       onLeave={resetStore}
       onToggleReady={() => {}}
-      onBack={resetStore}
+      onBack={() => { resetStore(); router.push('/'); }}
       settings={settings}
       updateSettings={updateSettings}
       myPlayerId={myPlayerId}
