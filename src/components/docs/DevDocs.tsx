@@ -80,11 +80,16 @@ function StructureDocs() {
 │   ├── single/          # Offline mode (vs bots)
 │   ├── multiplayer/     # Online mode (vs players)
 │   ├── docs/            # Documentation route
+│   ├── auth/            # Login and register
+│   ├── profile/         # User profile
+│   ├── verified/        # Email verified landing page
 │   └── dev/             # Internal debug pages (layout, cards)
 ├── components/
 │   ├── docs/            # Documentation pages
 │   ├── game/            # Core gameplay components
-│   │   ├── GameBoard.tsx       # Main game layout & orchestration
+│   │   ├── GameBoardLayout.tsx # Shared board layout
+│   │   ├── OfflineGameBoard.tsx # Board wired to offlineStore
+│   │   ├── OnlineGameBoard.tsx  # Board wired to onlineStore
 │   │   ├── PlayerHand.tsx      # Player's card grid (bottom)
 │   │   ├── OpponentHand.tsx    # Opponent card display (positioned)
 │   │   ├── PlayingCard.tsx     # Individual card (flip, highlight, peek)
@@ -100,7 +105,6 @@ function StructureDocs() {
 │   │   ├── KabooAnnouncement.tsx # KABOO call splash
 │   │   ├── CardBackPattern.tsx # Card back design
 │   │   ├── DevTools.tsx        # Debug layout tools (DEV mode)
-│   │   ├── HelpModal.tsx       # In-game rules reference
 │   │   ├── OptionsMenu.tsx     # Pause / settings menu
 │   │   ├── SettingsModal.tsx   # Key bindings & volume
 │   │   └── useGameInstruction.ts # Context-aware instruction text
@@ -108,19 +112,26 @@ function StructureDocs() {
 │   ├── lobby/           # Pre-game lobby
 │   ├── scoring/         # Round-end score display
 │   └── ui/              # shadcn/ui primitives
+├── engine/
+│   └── gameEngine.ts    # Pure offline rule engine
 ├── hooks/               # Custom React hooks
 ├── lib/                 # Pure utilities
 │   ├── cardUtils.ts     # Deck creation, scoring, effects
 │   ├── botAI.ts         # Bot decision engine
 │   ├── sounds.ts        # Web Audio API sound effects
 │   └── utils.ts         # General helpers (cn, etc.)
+├── services/
+│   ├── gameApi.ts       # REST client for the kaboo-api Worker
+│   └── kabooSocket.ts   # WebSocket client (rooms)
 ├── store/               # Zustand state management
 │   ├── offlineStore.ts  # Offline game store (engine-backed)
 │   ├── onlineStore.ts   # Online game store (sync-backed)
 │   ├── settingsStore.ts # Persisted user preferences
+│   ├── statsStore.ts    # Local stats (persisted)
+│   ├── replayStore.ts   # Snapshot history (not wired to undo yet)
 │   ├── devStore.ts      # Dev tools state
 │   ├── helpers.ts       # Store utility functions
-│   └── slices/          # Modular action slices (legacy)
+│   └── slices/          # Legacy action slices (unused, replaced by engine/gameEngine.ts)
 │       ├── lobbyActions.ts   # Game creation, player setup
 │       ├── cardActions.ts    # Draw, swap, discard
 │       ├── effectActions.ts  # Peek, blind swap, etc.
@@ -139,6 +150,8 @@ function StructureDocs() {
             ['/single', 'Offline mode vs bots (uses offlineStore and GameEngine)'],
             ['/multiplayer', 'Online mode vs players (backed by onlineStore)'],
             ['/docs', 'In-app documentation (player guide + dev docs)'],
+            ['/auth/login, /auth/register', 'Email and password sign-in and sign-up via the API'],
+            ['/profile', 'Username, avatar, stats and recent games'],
           ]}
         />
         <p className="mt-4">
@@ -179,11 +192,7 @@ TurnPhase:  draw → action → effect → tap_window → end_turn`}</CodeBlock>
             ['onlineStore.ts', 'Core online store. Synchronizes state with the Cloudflare Workers backend and handles multiplayer communication.'],
             ['engine/gameEngine.ts', 'The heart of the game. Contains pure, side-effect-free logic for all game rules and state transitions.'],
             ['types/game.ts', 'All data types validated with Zod schemas — Card, Player, GameSettings, game phase enums, avatar colors, and action schemas.'],
-            ['slices/cardActions.ts', 'Handles draw, swap, discard flows. Manages heldCard state and card movement between piles and player hands.'],
-            ['slices/effectActions.ts', 'Manages special card effects (peek own, peek opponent, blind swap, semi-blind swap). Controls the effect overlay UI state.'],
-            ['slices/tapActions.ts', 'Tap window mini-game — selecting matching cards, penalty logic for wrong taps, and optional swap after successful tap.'],
-            ['slices/turnActions.ts', 'Turn progression, KABOO calling, final round countdown, card reveal, scoring calculation, and game reset.'],
-            ['slices/lobbyActions.ts', 'Game creation, offline bot setup, player joining, and settings management.'],
+            ['store/slices/*', 'Legacy action slices from before the engine. Nothing imports them any more; offline play goes through offlineStore.ts and engine/gameEngine.ts.'],
             ['lib/botAI.ts', 'Bot decision engine with 3 difficulty tiers. Manages bot memory of seen cards and makes probabilistic decisions for draw, swap, effects, and KABOO calls.'],
             ['lib/cardUtils.ts', 'Pure functions: deck creation, shuffling, card value calculation, KABOO scoring, effect type resolution, and suit/rank helpers.'],
             ['lib/sounds.ts', 'Procedural sound effects via Web Audio API plus background music loaded from public/kaboo-*.mp3.'],
@@ -206,15 +215,30 @@ TurnPhase:  draw → action → effect → tap_window → end_turn`}</CodeBlock>
           Test suites cover game actions, turn flow, and scoring logic by directly manipulating
           the Zustand store.
         </p>
-        <CodeBlock title="Run tests">{`npm run test          # or: npx vitest run`}</CodeBlock>
+        <CodeBlock title="Run tests">{`pnpm test            # all suites once
+pnpm test:watch      # watch mode
+pnpm test:scenario   # gameplay scenarios only`}</CodeBlock>
         <DocTable
           headers={['Test File', 'Coverage']}
           rows={[
+            ['gameEngine.test.ts', 'Pure engine rules: dealing, draw, swap, turns, KABOO and scoring'],
+            ['cardUtils.test.ts', 'Deck, dealing, card values, scoring and effect mapping'],
             ['gameActions.test.ts', 'Card draw, swap, discard, effect resolution'],
             ['gameFlow.test.ts', 'Game phase transitions, initial look, turn order'],
             ['gameTurnsScoring.test.ts', 'KABOO calls, final round, scoring math'],
+            ['statsStore.test.ts', 'Local stats store'],
+            ['replayStore.test.ts', 'Undo history and state snapshots'],
+            ['scenario/*.test.ts', 'Gameplay scenarios: taps, bots, scoring edge cases'],
+            ['offline*.test.tsx', 'Offline UI regressions (React Testing Library)'],
+            ['onlineStore.test.ts', 'Online store actions, sync and errors'],
+            ['onlineComponents.test.tsx', 'Online lobby, board, scoring and /multiplayer route'],
+            ['gameApi.test.ts', 'REST client routes and error mapping'],
+            ['onlineApi.test.ts', 'HTTP + WebSocket client against a local fixture'],
           ]}
         />
+        <p className="mt-3">
+          The full list is in <code className="rounded bg-muted px-1.5 py-0.5 text-xs">docs/TESTS.md</code>.
+        </p>
       </DocSection>
     </>
   );
@@ -234,8 +258,6 @@ function RoadmapDocs() {
           <li>Scoring with KABOO caller bonus/penalty</li>
           <li>Multi-round scoring with target score tracking</li>
           <li>Matt&apos;s Pairs Rule (discard matching pairs)</li>
-          <li>Persistent stats (games played, win rate, best score)</li>
-          <li>Undo system (offline mode)</li>
           <li>Sound Toggle per Effect (granular control)</li>
           <li>Theme support (Light/Dark/System)</li>
           <li>Card flip animations with 3D perspective</li>
@@ -255,6 +277,8 @@ function RoadmapDocs() {
           rows={[
             ['Online Multiplayer', 'High', 'Real-time WebSocket multiplayer via Cloudflare Workers + Durable Objects. Room creation and joining UI is now live.'],
             ['Mobile Touch Optimization', 'Medium', 'UI is responsive but touch targets and drag interactions need polish for mobile.'],
+            ['Undo Button', 'Low', 'replayStore exists, but offline play does not record snapshots and the undo button is disabled.'],
+            ['Local Stats Recording', 'Medium', 'The home screen and Stats modal read statsStore, but offline rounds never record into it, so stats stay at 0.'],
             ['Animations Config', 'Low', 'animationsEnabled setting exists but isn\'t wired to all animations.'],
           ]}
         />
@@ -275,7 +299,7 @@ function RoadmapDocs() {
           </li>
           <li>
             <strong>No external sound files:</strong> Web Audio API generates all sounds procedurally,
-            reducing npmdle size and eliminating asset loading issues.
+            reducing bundle size and eliminating asset loading issues.
           </li>
           <li>
             <strong>State machine pattern:</strong> Game phases enforce valid transitions, preventing
@@ -293,7 +317,8 @@ function RoadmapDocs() {
           headers={['Variable', 'Type', 'Description']}
           rows={[
             ['NEXT_PUBLIC_DEBUG_MODE', 'boolean', 'Enables floating DEV tools button for layout debugging'],
-            ['NEXT_PUBLIC_IS_ONLINE', 'boolean', 'Enables online multiplayer UI (Create/Join game). Currently disabled.'],
+            ['NEXT_PUBLIC_IS_ONLINE', 'boolean', 'Shows the online multiplayer entry (Create/Join game) on the home screen. On in production.'],
+            ['NEXT_PUBLIC_API_URL', 'string', 'Base URL of the kaboo-api Worker, used for online play, sign-in and profiles.'],
           ]}
         />
       </DocSection>
