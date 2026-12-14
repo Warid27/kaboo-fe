@@ -5,14 +5,30 @@
 - Cover state management, UI behavior, and frontend HTTP/WebSocket protocol integration for offline and online modes.
 
 ## Test Suites
-- **Store Unit Tests**
-  - `src/test/onlineStore.test.ts`
-  - `src/test/scenario/*.test.ts` (offline store scenarios)
-  - `src/test/gameApi.test.ts`
+All suites live in `src/test` and run with `pnpm test`.
+
+- **Pure logic and small stores**
+  - `gameEngine.test.ts`: `GameEngine` rules on their own: dealing, draw guards, swap and discard (with and without effect cards), turn order, auto KABOO on an empty deck, the final-round countdown and scoring (KABOO penalty, ties, target score).
+  - `cardUtils.test.ts`: deck size and ids, shuffle, dealing, card values (red J/Q/K = 0, jokers = -1), score sums and effect mapping.
+  - `storeHelpers.test.ts`: room codes, mock players and turn log entries.
+  - `statsStore.test.ts`: local stats store (rounds, wins, best score, KABOO calls, persistence).
+  - `replayStore.test.ts`: undo history (50-entry cap, undo order) and `captureSnapshot` copying.
+  - `authHelpers.test.ts`: test-only sign-in helpers in `apiTestHelpers.ts` (mocked `gameApi`).
+- **Offline game store** (`useOfflineStore`)
+  - `gameActions.test.ts`, `gameFlow.test.ts`, `gameTurnsScoring.test.ts`: draw, swap, discard, effects, phases, KABOO and scoring.
+  - `finalRoundScoring.test.ts`, `botSwapEffectFinalRound.test.ts`: final round reaching the scoring screen, bot swaps into effect cards.
+  - `offlineSettings.test.ts`, `offlineTapLifecycle.test.ts`: lobby settings survive game start; tap window open and close.
+  - `scenario/*.test.ts`: 35+ gameplay scenarios (scoring edge cases, taps, bots, seeded simulation).
+- **Offline UI regressions** (React Testing Library)
+  - `offlineInteractionRegression.test.tsx`, `offlineSwapSelection.test.tsx`, `offlineMatchContinuation.test.tsx`.
+  - `docsStaticExportNav.test.tsx`: `/docs` navigation works in the static export.
+- **Online store and API client**
+  - `onlineStore.test.ts`: `useOnlineStore` actions, sync and error handling.
+  - `gameApi.test.ts`: Worker routes, request bodies and error mapping.
 - **Component & Routing Tests**
-  - `src/test/onlineComponents.test.tsx`
+  - `onlineComponents.test.tsx`
 - **Transport Integration Tests**
-  - `src/test/onlineApi.test.ts`
+  - `onlineApi.test.ts`
 
 ## Prerequisites
 - **Node & pnpm** installed.
@@ -83,11 +99,20 @@ The fixture verifies client transport and protocol handling, not real backend se
 ## Running
 - All frontend tests (unit, scenario, component and local transport integration):
   - `pnpm test`
+- Gameplay scenarios only:
+  - `pnpm test:scenario`
 - Specific suites:
   - Store and component tests only:
     - `pnpm test src/test/onlineStore.test.ts src/test/onlineComponents.test.tsx src/test/gameApi.test.ts`
   - Local transport integration (no production traffic):
     - `pnpm test src/test/onlineApi.test.ts`
+
+## Known Gaps
+- No coverage report is configured (`@vitest/coverage-v8` is not installed).
+- No browser end-to-end suite (Playwright or Cypress).
+- Not covered by tests yet: `sounds.ts`, `devStore.ts`, `useProfile`, and the `/auth` and `/profile` pages.
+- Local stats are never recorded during real offline play (see "Local stats" in `docs/DEV.md`), so there is no test for that flow yet.
+- `pnpm lint` reports 5 `no-empty` errors in `HomeScreen.tsx` and `kabooSocket.ts`, and `tsc -p tsconfig.json` reports type errors in older test files. CI runs neither, only `pnpm test` and `pnpm build`.
 
 ## Maintenance
 - Keep `gameApi`/`kabooSocket` helpers aligned with `kaboo-api` Worker routes and WS message types.

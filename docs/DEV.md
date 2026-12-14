@@ -1,8 +1,8 @@
 # Developer Documentation & Project Status Analysis
 
 **Version:** 2.0.0  
-**Last Updated:** 2026-02-22  
-**Status:** Online backend (Cloudflare Worker API, `kaboo-api`) + Auth/Profile
+**Last Updated:** 2026-12-14  
+**Status:** Single player vs bots, online multiplayer (Cloudflare Worker API `kaboo-api`), auth and profile. Deployed as a static export on Cloudflare Pages.
 
 ## Table of Contents
 
@@ -25,7 +25,7 @@
 
 ## Project Overview
 
-**Kaboo Frontend** is a web-based implementation of the card game "Kaboo" (similar to Golf or Cabo). The project is currently a Single Page Application (SPA) focused on a polished single-player experience against AI bots. It is built with modern React patterns and aims for a high-fidelity visual experience with smooth animations.
+**Kaboo Frontend** is a web-based implementation of the card game "Kaboo" (similar to Golf or Cabo). It is a client-only Next.js app built as a static export (`output: 'export'`) and hosted on Cloudflare Pages. It offers single player against AI bots, which runs entirely in the browser, and online multiplayer through the separate `kaboo-api` Cloudflare Worker (REST plus WebSocket Durable Objects). It aims for a high-fidelity visual experience with smooth animations.
 
 ## Tech Stack
 
@@ -62,7 +62,7 @@ Kaboo is installable as a Progressive Web App (PWA) with a service worker and we
 - The service worker script lives at `public/sw.js` and is registered from `src/app/providers.tsx`.
 - Registration is **production-only**:
   - In `next dev`, the service worker is intentionally not registered to avoid stale-cache issues while developing.
-  - In `next build && next start`, the service worker precaches the shell and core assets, enabling offline play for the main flows.
+  - In a production build (`pnpm build`, then serve `out/` with a static server; `next start` does not work with `output: 'export'`), the service worker precaches the shell and core assets, enabling offline play for the main flows.
 - The install experience is driven by the `beforeinstallprompt` event:
   - When the browser emits `beforeinstallprompt`, the app shows a Sonner toast with an “Install Kaboo” action.
   - The handler stores the deferred prompt event and calls `prompt()` only when the user clicks the install action.
@@ -100,18 +100,17 @@ The core rules and mechanics of Kaboo are fully implemented in the frontend logi
 - **Card Effects:** Implementation of all standard card powers:
     - Peek Own Card (7, 8)
     - Peek Opponent Card (9, 10)
-    - Blind Swap (J, Q)
-    - Full Vision Swap (Exchange)
+    - Blind Swap (J)
+    - Semi-Blind Swap (Q)
+    - Full Vision Swap (K)
 - **Kaboo Mechanic:** Logic for calling "Kaboo", triggering the final round, and calculating scores.
 - **Scoring:** Automatic score calculation based on card values and penalty logic.
 
 ### State Management
 The application uses **Zustand** for a centralized, reactive game store.
-- **Store Structure:** Split into slices for maintainability:
-    - `lobbyActions`: Game setup and player management.
-    - `cardActions`: Card manipulation (draw, swap, discard).
-    - `turnActions`: Phase transitions and turn orchestration.
-    - `effectActions`: Handling complex card effect interactions.
+- **Offline store:** `offlineStore.ts` holds single-player state and delegates rule logic to the pure functions in `src/engine/gameEngine.ts` (deal, draw, swap, discard, effects, turns, KABOO and scoring). Bot turns are driven from the store using `src/lib/botAI.ts`.
+- **Online store:** `onlineStore.ts` mirrors the server state received from the `kaboo-api` Worker and sends player actions over REST and WebSocket (`src/services/gameApi.ts`, `src/services/kabooSocket.ts`).
+- **Legacy slices:** `src/store/slices/*` (lobby, card, turn, effect and tap actions) predate the engine. Nothing imports them any more; treat them as dead code.
 - **Type Safety:** Comprehensive TypeScript definitions in `src/types/game.ts` ensuring type safety across the store and components.
 
 ### UI Components & UX
@@ -172,27 +171,37 @@ The multiplayer experience is backed by the Cloudflare Worker API (`kaboo-api`) 
     - No in-app password reset/change UI.
 
 ### Testing & QA
-- **Test Coverage:** Unit, scenario, component and local HTTP/WebSocket transport integration tests run via `pnpm test`. Real Worker wire tests and browser UAT remain separate (see `docs/REAL_API_TESTS.md`).
+- **Test Coverage:** Unit, scenario, component and local HTTP/WebSocket transport integration tests run via `pnpm test` (see `docs/TESTS.md`). Real Worker wire tests and browser UAT remain separate (see `docs/REAL_API_TESTS.md`). No coverage report is configured yet.
 - **E2E Testing:** No browser-level End-to-End (Cypress/Playwright) test suite is set up yet.
+- **Undo:** `replayStore` and `snapshotHelper` exist and are unit tested, but the live offline store never records snapshots and the undo button is disabled (`OfflineGameBoard` passes `canUndo={false}`).
+- **Local stats:** `statsStore` (rounds, wins, best score, KABOO calls) is shown on the home screen and in the Stats modal, but the live offline store never calls `recordRound`, so the numbers stay at 0. The only caller is the unused `store/slices/turnActions.ts`.
 - **Edge Cases:** Complex interaction chains (e.g., multiple taps in quick succession, reconnects, and race conditions in multiplayer) still need more robust stress testing.
 
 ---
 
 ## Getting Started
 
+The project uses pnpm (the lockfile is `pnpm-lock.yaml`). See the README for environment variables.
+
 ### Installation
 ```bash
-npm install
-# or
 pnpm install
 ```
 
 ### Development
 ```bash
-npm run dev
+pnpm dev
 ```
 
 ### Testing
 ```bash
-npm run test
+pnpm test           # all suites once
+pnpm test:watch     # watch mode
+pnpm test:scenario  # gameplay scenarios only
+```
+
+### Production build
+```bash
+pnpm build          # static export in out/
+pnpm dlx serve out  # preview it locally
 ```
